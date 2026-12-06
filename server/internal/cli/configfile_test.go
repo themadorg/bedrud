@@ -1,4 +1,3 @@
-//nolint:goconst // test argv literals read better inline
 package cli
 
 import (
@@ -11,6 +10,12 @@ import (
 	"bedrud/config"
 
 	"gopkg.in/yaml.v3"
+)
+
+const (
+	configFlag = "--config"
+	configCmd  = "config"
+	setCmd     = "set"
 )
 
 const commentedConfig = `# bedrud configuration
@@ -53,7 +58,7 @@ func TestConfigSetKeepsOtherKeysLoadable(t *testing.T) {
 	path := writeConfigFixture(t, commentedConfig)
 	_, _ = captureOutput(t)
 
-	if err := executeRoot([]string{"--config", path, "config", "set", "logger.level", "debug"}); err != nil {
+	if err := executeRoot([]string{configFlag, path, configCmd, setCmd, "logger.level", "debug"}); err != nil {
 		t.Fatalf("config set: %v", err)
 	}
 
@@ -79,7 +84,7 @@ func TestConfigSetCanonicalisesKeyCase(t *testing.T) {
 	path := writeConfigFixture(t, commentedConfig)
 	_, _ = captureOutput(t)
 
-	if err := executeRoot([]string{"--config", path, "config", "set", "auth.jwtsecret", "another-secret-long-enough-for-use"}); err != nil {
+	if err := executeRoot([]string{configFlag, path, configCmd, setCmd, "auth.jwtsecret", "another-secret-long-enough-for-use"}); err != nil {
 		t.Fatalf("config set: %v", err)
 	}
 
@@ -96,7 +101,7 @@ func TestConfigSetRepairsLowercasedKey(t *testing.T) {
 	path := writeConfigFixture(t, "auth:\n  jwtsecret: \"old-secret-that-the-loader-ignores\"\n")
 	_, _ = captureOutput(t)
 
-	if err := executeRoot([]string{"--config", path, "config", "set", "auth.jwtSecret", "new-secret-long-enough-for-use-32"}); err != nil {
+	if err := executeRoot([]string{configFlag, path, configCmd, setCmd, "auth.jwtSecret", "new-secret-long-enough-for-use-32"}); err != nil {
 		t.Fatalf("config set: %v", err)
 	}
 
@@ -119,7 +124,7 @@ func TestConfigSetTypesValuesForTheirField(t *testing.T) {
 		{"server.port", "9443"},
 		{"server.trustedProxies", "10.0.0.1, 10.0.0.2"},
 	} {
-		if err := executeRoot([]string{"--config", path, "config", "set", tc.key, tc.value}); err != nil {
+		if err := executeRoot([]string{configFlag, path, configCmd, setCmd, tc.key, tc.value}); err != nil {
 			t.Fatalf("set %s: %v", tc.key, err)
 		}
 	}
@@ -146,7 +151,7 @@ func TestConfigSetCreatesMissingSection(t *testing.T) {
 	path := writeConfigFixture(t, commentedConfig)
 	_, _ = captureOutput(t)
 
-	if err := executeRoot([]string{"--config", path, "config", "set", "queue.concurrency", "4"}); err != nil {
+	if err := executeRoot([]string{configFlag, path, configCmd, setCmd, "queue.concurrency", "4"}); err != nil {
 		t.Fatalf("config set: %v", err)
 	}
 
@@ -168,7 +173,7 @@ func TestConfigSetRejectsBadInput(t *testing.T) {
 			path := writeConfigFixture(t, commentedConfig)
 			_, _ = captureOutput(t)
 
-			err := executeRoot(append([]string{"--config", path, "config", "set"}, args...))
+			err := executeRoot(append([]string{configFlag, path, configCmd, setCmd}, args...))
 			if err == nil {
 				t.Fatal("expected an error")
 			}
@@ -190,7 +195,7 @@ func TestConfigSetPreservesFileMode(t *testing.T) {
 	}
 	_, _ = captureOutput(t)
 
-	if err := executeRoot([]string{"--config", path, "config", "set", "logger.level", "warn"}); err != nil {
+	if err := executeRoot([]string{configFlag, path, configCmd, setCmd, "logger.level", "warn"}); err != nil {
 		t.Fatalf("config set: %v", err)
 	}
 
