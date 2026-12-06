@@ -17,7 +17,12 @@ export function resolveChatLink(href: string, origin: string, currentRoomName: s
   if (url.origin !== new URL(origin).origin) return { kind: 'page' }
   const match = ROOM_PATH.exec(url.pathname)
   if (!match) return { kind: 'page' }
-  const roomName = decodeURIComponent(match[1]).toLowerCase()
+  let roomName: string
+  try {
+    roomName = decodeURIComponent(match[1]).toLowerCase()
+  } catch {
+    return { kind: 'page' } // malformed percent-encoding
+  }
   if (roomName === currentRoomName.toLowerCase()) return { kind: 'currentRoom' }
   return { kind: 'room', roomName }
 }

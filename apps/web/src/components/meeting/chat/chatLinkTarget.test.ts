@@ -32,4 +32,7 @@ describe('resolveChatLink', () => {
   it('should treat a path below a room as a page', () => {
     expect(resolveChatLink(`${ORIGIN}/m/standup/extra`, ORIGIN, 'weekly')).toEqual({ kind: 'page' })
   })
+  it('should open a room link with malformed percent-encoding as a page', () => {
+    expect(resolveChatLink('/m/bad%E0%A4%A', 'https://bedrud.example', 'standup')).toEqual({ kind: 'page' })
+  })
 })
