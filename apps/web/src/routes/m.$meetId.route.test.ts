@@ -18,7 +18,8 @@ describe('the meeting prejoin', () => {
   // The server refuses guest join only for closed registration or guest login off; invite-only
   // instances still accept guests, so the prejoin must not block on tokenRegistrationOnly.
   it('should block guests on closed registration or guest login off only', () => {
-    expect(meetingRouteSource).toContain('!settings.registrationEnabled || !settings.guestLoginEnabled')
+    // The rule itself (closed registration or guest login off) is unit-tested in guest-join-policy.test.ts.
+    expect(meetingRouteSource).toContain('blocked: isGuestJoinBlocked(settings)')
     expect(meetingRouteSource).not.toContain('tokenRegistrationOnly')
   })
 
@@ -38,5 +39,14 @@ describe('the meeting prejoin', () => {
     expect(meetingRouteSource).toMatch(
       /navigate\(\{ to: '\/auth\/login', search: \{ redirect: `\/m\/\$\{meetId\}` \} \}\)/,
     )
+  })
+})
+
+describe('the meeting route', () => {
+  // A closed room or a deleted account removes the person from the call; nothing on their side
+  // failed, so Android #283 shows a removal as a warning.
+  it.each(['Room closed', 'Account deleted'])('should report "%s" as a warning', (message) => {
+    expect(meetingRouteSource).not.toMatch(new RegExp(`toast\\.(error|success)\\('${message}'`))
+    expect(meetingRouteSource).toContain(`toast.warning('${message}'`)
   })
 })

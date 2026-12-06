@@ -84,6 +84,25 @@ func HashPassword(password string) (string, error) {
 	return string(hashed), nil
 }
 
+// MinGeneratedPasswordLength is the floor for a password this package mints. It matches the
+// minimum the login and reset paths accept, so a generated credential is never one the app
+// would go on to refuse.
+const MinGeneratedPasswordLength = 12
+
+// GenerateRandomPassword returns a URL-safe password of exactly n characters drawn from
+// crypto/rand, raising n to MinGeneratedPasswordLength when the caller asks for less.
+func GenerateRandomPassword(n int) (string, error) {
+	if n < MinGeneratedPasswordLength {
+		n = MinGeneratedPasswordLength
+	}
+	raw := make([]byte, n)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	// n raw bytes encode to at least n characters, so the slice is always in range.
+	return base64.RawURLEncoding.EncodeToString(raw)[:n], nil
+}
+
 // VerifyPassword checks a password against a stored hash.
 // It first tries bcrypt(sha256(password)) for new-style hashes, then falls back
 // to bcrypt(password) for pre-migration hashes.
@@ -609,7 +628,10 @@ func (s *AuthService) FinishRegisterPasskey(userID, challengeStr string, clientD
 	return s.passkeyRepo.CreatePasskey(passkey)
 }
 
-func (s *AuthService) FinishSignupPasskey(userID, email, name, challengeStr string, clientDataJSON, attestationObject []byte, rpID, origin string) (*LoginResponse, error) {
+// FinishSignupPasskey verifies the attestation and creates the user with its passkey.
+// beforeCreate, when non-nil, runs once the attestation and email checks pass and before
+// the user is written; an error from it aborts the signup and is returned unchanged.
+func (s *AuthService) FinishSignupPasskey(userID, email, name, challengeStr string, clientDataJSON, attestationObject []byte, rpID, origin string, beforeCreate func() error) (*LoginResponse, error) {
 	challenge, err := base64.RawURLEncoding.DecodeString(challengeStr)
 	if err != nil {
 		return nil, err
@@ -634,6 +656,12 @@ func (s *AuthService) FinishSignupPasskey(userID, email, name, challengeStr stri
 	existing, _ := s.GetUserByEmail(email)
 	if existing != nil {
 		return nil, errors.New("email already registered")
+	}
+
+	if beforeCreate != nil {
+		if err := beforeCreate(); err != nil {
+			return nil, err
+		}
 	}
 
 	// Create user + passkey in single transaction
@@ -724,6 +752,11 @@ func (s *AuthService) ListPasskeyCredentialIDsByEmail(email string) ([][]byte, e
 		}
 	}
 	return ids, nil
+}
+
+// ListPasskeys returns the passkeys registered to a user.
+func (s *AuthService) ListPasskeys(userID string) ([]models.Passkey, error) {
+	return s.passkeyRepo.GetPasskeysByUserID(userID)
 }
 
 func (s *AuthService) FinishLoginPasskey(challengeStr string, credentialID, clientDataJSON, authenticatorData, signature []byte, rpID, origin string) (*LoginResponse, error) {
