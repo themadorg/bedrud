@@ -41,3 +41,12 @@ describe('the meeting prejoin', () => {
     )
   })
 })
+
+describe('the meeting route', () => {
+  // A closed room or a deleted account removes the person from the call; nothing on their side
+  // failed, so Android #283 shows a removal as a warning.
+  it.each(['Room closed', 'Account deleted'])('should report "%s" as a warning', (message) => {
+    expect(meetingRouteSource).not.toMatch(new RegExp(`toast\\.(error|success)\\('${message}'`))
+    expect(meetingRouteSource).toContain(`toast.warning('${message}'`)
+  })
+})

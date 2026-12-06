@@ -71,6 +71,8 @@ export function RoomSettingsDialog({ room, open, onOpenChange, onSave }: Props) 
   const [settings, setSettings] = useState<Required<RoomSettings>>(withDefaults(room.settings))
 
   function handleOpenChange(nextOpen: boolean) {
+    // Neither Escape nor the scrim closes the dialog while the save is on its way.
+    if (!nextOpen && isLoading) return
     if (nextOpen) {
       setIsPublic(room.isPublic)
       setMaxParticipants(room.maxParticipants)
@@ -167,6 +169,7 @@ export function RoomSettingsDialog({ room, open, onOpenChange, onSave }: Props) 
                 <Badge
                   key={key}
                   variant={active ? 'default' : 'outline'}
+                  shape="chip"
                   className={cn(
                     'cursor-pointer gap-1.5 px-3 py-1.5 text-xs font-medium',
                     active
