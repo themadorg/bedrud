@@ -52,7 +52,7 @@ export function ChatLink({ href, style, children }: ChatLinkProps) {
         description={`You'll leave ${roomName} and join ${pendingRoom ?? ''}.`}
         confirmLabel="Leave and join"
         onConfirm={leaveAndJoin}
-        variant="default"
+        variant="secondary"
       />
     </>
   )

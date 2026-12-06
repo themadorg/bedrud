@@ -26,6 +26,14 @@ export interface PublicSettings {
   welcomeSound?: { enabled: boolean } & WelcomeSoundLimits
 }
 
+/**
+ * Whether anonymous visitors are turned away from joining. Mirrors the server's guest checks
+ * (GuestJoinRoom / GuestLogin): invite-only (tokenRegistrationOnly) instances still accept guests.
+ */
+export function isGuestJoinBlocked(s: Pick<PublicSettings, 'registrationEnabled' | 'guestLoginEnabled'>): boolean {
+  return !s.registrationEnabled || !s.guestLoginEnabled
+}
+
 let cached: PublicSettings | null = null
 let promise: Promise<PublicSettings> | null = null
 

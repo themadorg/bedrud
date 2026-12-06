@@ -31,7 +31,7 @@ import {
 } from '#/lib/meeting-debug-log'
 import { readMeetingDeviceId } from '#/lib/meeting-device-storage'
 import { useRecentRoomsStore } from '#/lib/recent-rooms.store'
-import { getPublicSettings } from '#/lib/use-public-settings'
+import { getPublicSettings, isGuestJoinBlocked } from '#/lib/use-public-settings'
 import { usePinnedParticipants } from '#/lib/usePinnedParticipants'
 import { isGuestUser, useUserStore } from '#/lib/user.store'
 import { useVideoPreferencesStore } from '#/lib/video-preferences.store'
@@ -252,10 +252,10 @@ function MeetingPage() {
       checkUserStatus().then((exists) => {
         if (cancelledRef.current) return
         if (exists) {
-          toast.success('Room closed', { id: toastId, description: 'This room is no longer available.' })
+          toast.warning('Room closed', { id: toastId, description: 'This room is no longer available.' })
           navigate({ to: home })
         } else {
-          toast.error('Account deleted', { id: toastId, description: 'Your account has been deleted.' })
+          toast.warning('Account deleted', { id: toastId, description: 'Your account has been deleted.' })
           useAuthStore.getState().clear()
           setTimeout(() => {
             if (!cancelledRef.current) navigate({ to: '/auth/login', search: { redirect: undefined } })
@@ -263,7 +263,7 @@ function MeetingPage() {
         }
       })
     } else {
-      toast.error('Room closed', { description: 'This room is no longer available.' })
+      toast.warning('Room closed', { description: 'This room is no longer available.' })
       navigate({ to: home })
     }
   }, [navigate])
@@ -273,7 +273,7 @@ function MeetingPage() {
       if (isCurrentUserDeleted) {
         deletionTypeRef.current = 'user_deleted'
         redirectTargetRef.current = { to: '/auth/login', search: { redirect: undefined } }
-        toast.error('Account deleted', { description: message || 'Your account has been deleted.' })
+        toast.warning('Account deleted', { description: message || 'Your account has been deleted.' })
         return
       }
 
@@ -283,7 +283,7 @@ function MeetingPage() {
       const home = guest ? '/' : '/dashboard'
       redirectTargetRef.current = { to: home, search: { redirect: undefined } }
       setWasRoomDeleted(true)
-      toast.error('Room closed', { description: message || 'This room has been closed.' })
+      toast.warning('Room closed', { description: message || 'This room has been closed.' })
       navigate({ to: home })
     },
     [navigate],
@@ -304,7 +304,7 @@ function MeetingPage() {
       .then((settings) => {
         if (cancelled) return
         setGuestJoinPolicy({
-          blocked: !settings.registrationEnabled || !settings.guestLoginEnabled,
+          blocked: isGuestJoinBlocked(settings),
           registrationEnabled: settings.registrationEnabled,
         })
       })
