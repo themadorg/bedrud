@@ -383,7 +383,7 @@ func Run(configPath, version string) error {
 		"room_delete":       queue.NewRoomDeleteHandler(cleanupSvc, roomRepo),
 		"room_suspend":      queue.NewRoomSuspendHandler(cleanupSvc, roomRepo),
 		"chat_upload_s3":    queue.NewChatUploadS3Handler(uploadStore, uploadTracker),
-		"send_email":        queue.NewSendEmailHandler(&cfg.Email),
+		"send_email":        queue.NewSendEmailHandler(&cfg.Email, settingsRepo),
 		"dispatch_webhook":  queue.NewDispatchWebhookHandler(),
 		"process_recording": queue.NewProcessRecordingHandler(recordingRepo, webhookRepo, cfg.LiveKit.Host, cfg.LiveKit.InternalHost, cfg.LiveKit.APIKey, cfg.LiveKit.APISecret, recordingStore),
 		"recording_delete":  queue.NewRecordingDeleteHandler(recordingRepo),
