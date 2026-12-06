@@ -31,7 +31,7 @@ import {
 } from '#/lib/meeting-debug-log'
 import { readMeetingDeviceId } from '#/lib/meeting-device-storage'
 import { useRecentRoomsStore } from '#/lib/recent-rooms.store'
-import { getPublicSettings } from '#/lib/use-public-settings'
+import { getPublicSettings, isGuestJoinBlocked } from '#/lib/use-public-settings'
 import { usePinnedParticipants } from '#/lib/usePinnedParticipants'
 import { isGuestUser, useUserStore } from '#/lib/user.store'
 import { useVideoPreferencesStore } from '#/lib/video-preferences.store'
@@ -301,7 +301,7 @@ function MeetingPage() {
       .then((settings) => {
         if (cancelled) return
         setGuestJoinPolicy({
-          blocked: !settings.registrationEnabled || !settings.guestLoginEnabled,
+          blocked: isGuestJoinBlocked(settings),
           registrationEnabled: settings.registrationEnabled,
         })
       })

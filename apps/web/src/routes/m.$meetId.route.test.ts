@@ -18,7 +18,8 @@ describe('the meeting prejoin', () => {
   // The server refuses guest join only for closed registration or guest login off; invite-only
   // instances still accept guests, so the prejoin must not block on tokenRegistrationOnly.
   it('should block guests on closed registration or guest login off only', () => {
-    expect(meetingRouteSource).toContain('!settings.registrationEnabled || !settings.guestLoginEnabled')
+    // The rule itself (closed registration or guest login off) is unit-tested in guest-join-policy.test.ts.
+    expect(meetingRouteSource).toContain('blocked: isGuestJoinBlocked(settings)')
     expect(meetingRouteSource).not.toContain('tokenRegistrationOnly')
   })
 
