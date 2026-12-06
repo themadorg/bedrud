@@ -1,5 +1,6 @@
 // TODO oncoming feature
 import { api } from '#/lib/api'
+import type { WelcomeSoundLimits } from '#/lib/welcome-sound'
 
 export interface PublicSettings {
   serverName: string
@@ -21,6 +22,16 @@ export interface PublicSettings {
   rnnoiseEnabled?: boolean
   /** Admin enabled Krisp for this instance (users may then select it). Default false. */
   krispEnabled?: boolean
+  /** Profile welcome sounds: the admin switch and the upload limits. Off by default. */
+  welcomeSound?: { enabled: boolean } & WelcomeSoundLimits
+}
+
+/**
+ * Whether anonymous visitors are turned away from joining. Mirrors the server's guest checks
+ * (GuestJoinRoom / GuestLogin): invite-only (tokenRegistrationOnly) instances still accept guests.
+ */
+export function isGuestJoinBlocked(s: Pick<PublicSettings, 'registrationEnabled' | 'guestLoginEnabled'>): boolean {
+  return !s.registrationEnabled || !s.guestLoginEnabled
 }
 
 let cached: PublicSettings | null = null
