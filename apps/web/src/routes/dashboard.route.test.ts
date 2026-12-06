@@ -27,3 +27,12 @@ describe('the dashboard layout', () => {
     expect(restrictedLabel).not.toMatch(/destructive/)
   })
 })
+
+describe('the dashboard sidebar', () => {
+  // The server's /admin group answers superadmins only; an admin shown the entry lands on a page
+  // whose every request is refused.
+  it('should show the admin nav only to a superadmin', () => {
+    expect(dashboardLayoutSource).toContain('{canOpenAdmin(user) && (')
+    expect(dashboardLayoutSource).not.toContain('{user?.isAdmin && (')
+  })
+})
