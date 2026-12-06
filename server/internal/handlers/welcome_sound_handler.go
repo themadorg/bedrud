@@ -1,3 +1,4 @@
+//nolint:goconst // JSON keys and error messages shared with the other upload handlers
 package handlers
 
 import (
