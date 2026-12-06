@@ -112,7 +112,7 @@ HTTP listener, TLS, proxy, and capacity limits.
 |-------|-----|-------------|
 | `jwtSecret` | `JWT_SECRET` | HMAC-SHA256 signing secret (min 32 chars recommended) |
 | `sessionSecret` | — | Gorilla session store secret for OAuth |
-| `tokenDuration` | — | Access token lifetime (hours) |
+| `tokenDuration` | — | Access token lifetime (hours). Default `24` when missing or not positive |
 | `frontendURL` | `AUTH_FRONTEND_URL` | Frontend base URL for redirects |
 | `passkeyChallengeTTL` | `AUTH_PASSKEY_CHALLENGE_TTL` | WebAuthn challenge expiry (minutes) |
 | `requireEmailVerification` | `AUTH_REQUIRE_EMAIL_VERIFICATION` | Gate local auth behind email verification |
@@ -153,6 +153,17 @@ HTTP listener, TLS, proxy, and capacity limits.
 | `globalDiskThresholdBytes` | `CHAT_GLOBAL_DISK_THRESHOLD_BYTES` | Global disk ceiling |
 | `maxMessageCount` | `CHAT_MAX_MESSAGE_COUNT` | Messages kept per room (default 10000) |
 | `messageTTLHours` | `CHAT_MESSAGE_TTL_HOURS` | Message max age (default 2160 = 90 days) |
+
+### `welcomeSound`
+
+Default limits for profile welcome sounds (in progress; upload and playback are not wired yet). The on/off switch lives in the admin panel only. `0` uses the built-in default.
+
+| Field | Env | Description |
+|-------|-----|-------------|
+| `maxBytes` | `WELCOME_SOUND_MAX_BYTES` | Largest accepted upload (default 32768) |
+| `maxDurationSeconds` | `WELCOME_SOUND_MAX_DURATION_SECONDS` | Longest accepted clip (default 7) |
+| `maxPeakDbfs` | `WELCOME_SOUND_MAX_PEAK_DBFS` | Reject clips whose sample peak reaches this level (default -1) |
+| `maxLoudnessLufs` | `WELCOME_SOUND_MAX_LOUDNESS_LUFS` | Reject clips louder than this integrated loudness (default -20) |
 
 ### `recording`
 

@@ -75,7 +75,7 @@ Merged from config when DB fields empty. Goth re-initialized when admin updates 
 | `serverPort`, `serverHost`, `serverDomain` | Public URL construction |
 | `serverEnableTls`, `serverCertFile`, `serverKeyFile`, `serverUseAcme` | TLS (mostly config-driven at startup) |
 | `behindProxy` | Trusted proxy / rate limit IP |
-| `serverName` | Instance display name |
+| `serverName` | Instance display name, public via `GET /api/auth/settings` and `GET /api/health`. Resolves to the admin-set value, then `server.domain`, then `Bedrud`; there is no `config.yaml` key |
 
 ### LiveKit
 
@@ -118,6 +118,18 @@ Admin can update; Fiber CORS middleware reads from **startup config** — some C
 | `chatMessageTTLHours` | 2160 (90d) | Client-side TTL |
 
 These are returned to frontend via public settings — not enforced server-side on data channel messages.
+
+### Welcome sounds (in progress)
+
+| Field | Default | Purpose |
+|-------|---------|---------|
+| `welcomeSoundEnabled` | `false` | Admin switch for profile welcome sounds |
+| `welcomeSoundMaxBytes` | 32768 | Largest accepted upload (0 = config, then default) |
+| `welcomeSoundMaxDurationSeconds` | 7 | Longest accepted clip |
+| `welcomeSoundMaxPeakDbfs` | -1 | Reject clips whose sample peak reaches this level |
+| `welcomeSoundMaxLoudnessLufs` | -20 | Reject clips louder than this integrated loudness |
+
+Public settings return `welcomeSound: {enabled, maxBytes, maxDurationSeconds}`. Upload and playback are not wired yet; see [the design](../plan/welcome-sound/01-design.md).
 
 ### Recordings (planned)
 
