@@ -78,7 +78,7 @@ func SMTPSettingsFrom(s *models.SystemSettings) SMTPSettings {
 }
 
 // SendSMTPMail sends one message synchronously, bounded by ctx and smtpSendTimeout.
-func SendSMTPMail(ctx context.Context, s SMTPSettings, to, subject, bodyHTML, bodyPlain string) error {
+func SendSMTPMail(ctx context.Context, s SMTPSettings, to, subject, bodyHTML, bodyPlain string) error { //nolint:gocritic // hugeParam: by value to match the sendMail func field handlers inject in tests
 	if !s.Configured() {
 		return ErrSMTPNotConfigured
 	}
