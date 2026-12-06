@@ -154,7 +154,7 @@ chat:
   maxUploadBytesPerUser: 524288000       # 500 MB. 0 = unlimited. Env: CHAT_MAX_UPLOAD_BYTES_PER_USER
   globalDiskThresholdBytes: 0            # 0 = unlimited. Env: CHAT_GLOBAL_DISK_THRESHOLD_BYTES
   maxMessageCount: 10000                 # Client-side retention. Env: CHAT_MAX_MESSAGE_COUNT
-  messageTTLHours: 2160                  # 90 days. Env: CHAT_MESSAGE_TTL_HOURS
+  messageTTLHours: 2160                  # 90 days; also deletes older chat uploads. Env: CHAT_MESSAGE_TTL_HOURS
   uploads:
     backend: "disk"                      # disk | s3 | inline
     maxBytes: 10485760                   # Hard per-file limit (default 10 MB). Server HTTP body limit is aligned to this value.
@@ -168,6 +168,12 @@ chat:
     #   accessKey: ""
     #   secretKey: ""
     #   publicBaseUrl: ""
+
+welcomeSound:                            # Profile welcome sounds; switch on in admin System settings → Audio
+  maxBytes: 32768                        # Largest MP3 (32 KB). 0 = default. Env: WELCOME_SOUND_MAX_BYTES
+  maxDurationSeconds: 7                  # Env: WELCOME_SOUND_MAX_DURATION_SECONDS
+  maxPeakDbfs: -1                        # Reject clips peaking at or above this. Env: WELCOME_SOUND_MAX_PEAK_DBFS
+  maxLoudnessLufs: -20                   # Reject clips louder than this. Env: WELCOME_SOUND_MAX_LOUDNESS_LUFS
 
 # Reserved for planned recording feature (routes not registered in production yet)
 recording:
@@ -243,10 +249,10 @@ Four buckets (omit `rateLimit` for defaults; set any `*MaxRequests: 0` to disabl
 
 #### Chat History
 
-Advisory client-side retention (LiveKit does not persist data-channel messages server-side):
+Messages travel over the LiveKit data channel and are never stored on the server, so these limits trim history in the client:
 
 - **`maxMessageCount`** — default `10000` (`0` = unlimited)
-- **`messageTTLHours`** — default `2160` / 90 days (`0` = forever)
+- **`messageTTLHours`** — default `2160` / 90 days (`0` = forever). The server applies it too: a daily job deletes chat uploads (images and files) older than this, along with their stored files.
 
 #### Chat Uploads
 
@@ -262,6 +268,19 @@ Advisory client-side retention (LiveKit does not persist data-channel messages s
 | `s3.*` | بيانات اعتماد متوافقة مع S3 وURL عام أساسي |
 
 تعرض واجهة الاجتماع و`GET /api/auth/settings` القيم الفعلية لـ `chatUploadMaxBytes` و`chatUploadMaxDimension` للتحقق المسبق من العميل. تفرض واجهة الرفع نفس الحدود (`413` كبير جدًا، `400` أبعاد زائدة).
+
+#### Welcome Sounds
+
+`welcomeSound` sets the default limits for profile welcome sounds: a short MP3 on each account that plays for everyone in the room when that person joins. The feature itself is **off** until a superadmin switches it on in **System settings → Audio**, where the limits can also be overridden.
+
+| Field | Meaning |
+|-------|---------|
+| `maxBytes` | Largest upload (default 32 KB) |
+| `maxDurationSeconds` | Longest clip (default 7) |
+| `maxPeakDbfs` | Clips whose sample peak reaches this level are rejected (default −1 dBFS) |
+| `maxLoudnessLufs` | Clips with integrated loudness (ITU-R BS.1770) above this are rejected (default −20 LUFS) |
+
+Uploads are decoded and measured on the server; only MP3 at 16, 24, 32, 44.1 or 48 kHz is accepted. Each user can change their sound twice per UTC day, and a superadmin can clear any user's sound from the user's admin page.
 
 #### Recordings
 
@@ -406,7 +425,11 @@ export LIVEKIT_API_SECRET=prodsecret
 | `CHAT_MAX_UPLOAD_BYTES_PER_USER` | `chat.maxUploadBytesPerUser` | Per-user upload quota |
 | `CHAT_GLOBAL_DISK_THRESHOLD_BYTES` | `chat.globalDiskThresholdBytes` | Global upload ceiling |
 | `CHAT_MAX_MESSAGE_COUNT` | `chat.maxMessageCount` | Client chat message cap |
-| `CHAT_MESSAGE_TTL_HOURS` | `chat.messageTTLHours` | Client chat TTL hours |
+| `CHAT_MESSAGE_TTL_HOURS` | `chat.messageTTLHours` | Chat history and upload TTL hours |
+| `WELCOME_SOUND_MAX_BYTES` | `welcomeSound.maxBytes` | Largest welcome sound upload |
+| `WELCOME_SOUND_MAX_DURATION_SECONDS` | `welcomeSound.maxDurationSeconds` | Longest welcome sound |
+| `WELCOME_SOUND_MAX_PEAK_DBFS` | `welcomeSound.maxPeakDbfs` | Welcome sound peak ceiling |
+| `WELCOME_SOUND_MAX_LOUDNESS_LUFS` | `welcomeSound.maxLoudnessLufs` | Welcome sound loudness ceiling |
 | `QUEUE_POLL_INTERVAL` | `queue.pollInterval` | Job poll interval (ms) |
 | `QUEUE_MAX_ATTEMPTS` | `queue.maxAttempts` | Max job retries |
 | `QUEUE_CONCURRENCY` | `queue.concurrency` | Worker count |

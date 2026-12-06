@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
   Activity,
+  AlertCircle,
   ArrowLeft,
   Calendar,
   Check,
@@ -10,6 +11,7 @@ import {
   Globe,
   Hash,
   KeyRound,
+  Loader2,
   Lock,
   LogOut,
   Mail,
@@ -25,6 +27,8 @@ import type { CSSProperties } from 'react'
 import { useEffect, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
 import { toast } from 'sonner'
+import { AdminUserWelcomeSound } from '#/components/admin/AdminUserWelcomeSound'
+import { AlertConfirmDialog } from '#/components/admin/AlertConfirmDialog'
 import { ProviderBadge } from '#/components/admin/ProviderBadge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '#/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '#/components/ui/tabs'
@@ -64,9 +68,9 @@ function getRoleBadgeStyle(access: string): CSSProperties {
         color: 'var(--accent-400)',
       }
     case 'moderator':
-      return { borderColor: '#f59e0b30', background: '#f59e0b15', color: '#fbbf24' }
+      return { borderColor: 'var(--border)', background: 'var(--secondary)', color: 'var(--secondary-foreground)' }
     case 'guest':
-      return { borderColor: '#a855f730', background: '#a855f715', color: '#c084fc' }
+      return { borderColor: 'var(--border)', color: 'var(--muted-foreground)' }
     default:
       return {}
   }
@@ -82,6 +86,7 @@ interface UserDetail {
   isActive: boolean
   accesses: string[] | null
   createdAt: string
+  welcomeSoundUrl?: string
 }
 
 /** The two ways an admin can recover an account, mirroring the server's `mode` field. */
@@ -146,7 +151,13 @@ function StatCard({
   color: string
 }) {
   return (
-    <div className="rounded-xl border p-4" style={{ borderColor: `${color}25`, background: `${color}07` }}>
+    <div
+      className="rounded-xl border p-4"
+      style={{
+        borderColor: `color-mix(in oklab, ${color} 25%, transparent)`,
+        background: `color-mix(in oklab, ${color} 4%, transparent)`,
+      }}
+    >
       <div className="flex items-center justify-between gap-2">
         <div>
           <p className="text-xl font-bold tracking-tight" style={{ color }}>
@@ -232,9 +243,14 @@ function UserDetailPage() {
       ),
   })
 
+  const [banDialogOpen, setBanDialogOpen] = useState(false)
+
   const toggleStatus = useMutation({
     mutationFn: (active: boolean) => api.put(`/api/admin/users/${userId}/status`, { active }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'user', userId] }),
+    onSuccess: () => {
+      setBanDialogOpen(false)
+      return queryClient.invalidateQueries({ queryKey: ['admin', 'user', userId] })
+    },
     onError: (err) => toast.error(getErrorMessage(err, 'Failed to update user status')),
   })
 
@@ -373,12 +389,12 @@ function UserDetailPage() {
                 <div className="flex items-center gap-2 pb-1">
                   {!isReadOnly ? (
                     <>
+                      {/* The dropdown keeps showing the saved role; picking another one asks in a popup. */}
                       <Select
-                        value={pendingRole ?? currentRole}
-                        onValueChange={(role) => setPendingRole(role)}
-                        disabled={changeRole.isPending}
+                        value={currentRole}
+                        onValueChange={(role) => role !== currentRole && setPendingRole(role)}
                       >
-                        <SelectTrigger className="h-8 w-[130px] text-xs">
+                        <SelectTrigger className="h-9 w-[130px] text-xs">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -389,31 +405,6 @@ function UserDetailPage() {
                           ))}
                         </SelectContent>
                       </Select>
-                      {pendingRole && (
-                        <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() =>
-                              changeRole.mutate(ROLE_ACCESS_MAP[pendingRole as keyof typeof ROLE_ACCESS_MAP])
-                            }
-                            disabled={changeRole.isPending}
-                            className="h-7 px-2 text-[11px]"
-                          >
-                            {changeRole.isPending ? 'Saving…' : 'Confirm'}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setPendingRole(null)}
-                            disabled={changeRole.isPending}
-                            className="h-7 px-2 text-[11px]"
-                          >
-                            ×
-                          </Button>
-                        </div>
-                      )}
                     </>
                   ) : (
                     <span
@@ -428,25 +419,20 @@ function UserDetailPage() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => toggleStatus.mutate(!user.isActive)}
+                      onClick={() => (user.isActive ? setBanDialogOpen(true) : toggleStatus.mutate(true))}
                       disabled={toggleStatus.isPending}
-                      style={
-                        user.isActive
-                          ? { background: '#10b98115', color: '#10b981', borderColor: '#10b98130' }
-                          : { background: '#ef444415', color: '#f87171', borderColor: '#ef444430' }
-                      }
+                      // Ban and Unban share one width so swapping the label never moves the row.
+                      className="w-24 disabled:opacity-100"
                     >
-                      {user.isActive ? (
-                        <>
-                          <UserCheck className="h-3.5 w-3.5" />
-                          Active
-                        </>
+                      {/* The banned badge below shows the state, so the button names its action. */}
+                      {toggleStatus.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : user.isActive ? (
+                        <UserX className="h-3.5 w-3.5" />
                       ) : (
-                        <>
-                          <UserX className="h-3.5 w-3.5" />
-                          Banned
-                        </>
+                        <UserCheck className="h-3.5 w-3.5" />
                       )}
+                      {user.isActive ? 'Ban' : 'Unban'}
                     </Button>
                   )}
                   {!isReadOnly && currentUser?.id !== user.id && (
@@ -456,11 +442,6 @@ function UserDetailPage() {
                         size="sm"
                         type="button"
                         onClick={() => setForceLogoutDialogOpen(true)}
-                        style={{
-                          background: '#f59e0b15',
-                          color: '#fbbf24',
-                          borderColor: '#f59e0b30',
-                        }}
                         aria-label="Force logout"
                       >
                         <LogOut className="h-3.5 w-3.5" />
@@ -486,11 +467,7 @@ function UserDetailPage() {
                           setConfirmEmail('')
                           setDeleteDialogOpen(true)
                         }}
-                        style={{
-                          background: '#ef444415',
-                          color: '#f87171',
-                          borderColor: '#ef444430',
-                        }}
+                        className="border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
                         aria-label="Delete user"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -519,8 +496,7 @@ function UserDetailPage() {
                 {!user.isActive && (
                   <Badge
                     variant="outline"
-                    className="text-[10px] font-semibold px-2 py-0.5"
-                    style={{ background: '#ef444415', color: '#f87171', borderColor: '#ef444430' }}
+                    className="border-warning/30 bg-warning/10 px-2 py-0.5 text-[10px] font-semibold text-warning"
                   >
                     banned
                   </Badge>
@@ -561,12 +537,19 @@ function UserDetailPage() {
             </div>
           </div>
 
+          <AdminUserWelcomeSound userId={user.id} welcomeSoundUrl={user.welcomeSoundUrl} readOnly={isReadOnly} />
+
           {/* ── Stats row ──────────────────────────────────── */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <StatCard value={rooms.length} label="Rooms created" icon={Video} color="var(--primary)" />
-            <StatCard value={activeRooms} label="Currently live" icon={Activity} color="#10b981" />
+            <StatCard value={activeRooms} label="Currently live" icon={Activity} color="var(--success-500)" />
             <StatCard value={publicRooms} label="Public rooms" icon={Globe} color="var(--primary)" />
-            <StatCard value={`${daysSince(user.createdAt)}d`} label="Member for" icon={Users} color="#f59e0b" />
+            <StatCard
+              value={`${daysSince(user.createdAt)}d`}
+              label="Member for"
+              icon={Users}
+              color="var(--accent-600)"
+            />
           </div>
 
           {/* ── Tabs: Rooms / Room Sessions ──────────────── */}
@@ -679,7 +662,7 @@ function UserDetailPage() {
                             <Link
                               to="/dashboard/admin/rooms/$roomId"
                               params={{ roomId: room.id }}
-                              className="text-sm font-mono font-medium hover:text-indigo-400 transition-colors truncate"
+                              className="text-sm font-mono font-medium hover:text-primary transition-colors truncate"
                             >
                               {room.name}
                             </Link>
@@ -704,7 +687,10 @@ function UserDetailPage() {
                               className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
                               style={
                                 room.isActive
-                                  ? { background: '#10b98115', color: '#10b981' }
+                                  ? {
+                                      background: 'var(--accent-container)',
+                                      color: 'var(--accent-container-foreground)',
+                                    }
                                   : { background: 'var(--muted)', color: 'var(--muted-foreground)' }
                               }
                             >
@@ -748,14 +734,8 @@ function UserDetailPage() {
                   </div>
                 ) : sessionsQuery.isError ? (
                   <div className="flex flex-col items-center gap-3 py-10">
-                    <div
-                      className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
-                      style={{
-                        borderColor: '#ef444430',
-                        background: '#ef444415',
-                        color: '#f87171',
-                      }}
-                    >
+                    <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
                       {sessionsQuery.error instanceof Error ? sessionsQuery.error.message : 'Failed to load sessions'}
                     </div>
                     <Button variant="outline" size="sm" onClick={() => sessionsQuery.refetch()}>
@@ -794,7 +774,7 @@ function UserDetailPage() {
                               <Link
                                 to="/dashboard/admin/rooms/$roomId"
                                 params={{ roomId: s.roomId }}
-                                className="text-sm font-mono font-medium hover:text-indigo-400 transition-colors truncate"
+                                className="text-sm font-mono font-medium hover:text-primary transition-colors truncate"
                               >
                                 {s.roomName || s.roomId.slice(0, 8)}
                               </Link>
@@ -812,7 +792,7 @@ function UserDetailPage() {
                               </span>
                               <span className="text-xs text-muted-foreground whitespace-nowrap">
                                 {s.isActive ? (
-                                  <span className="flex items-center gap-1 text-emerald-400">
+                                  <span className="flex items-center gap-1 text-teal-700 dark:text-teal-400">
                                     <Activity className="h-2.5 w-2.5 animate-pulse" />
                                     {formatDuration(s.durationSeconds)}
                                   </span>
@@ -824,7 +804,10 @@ function UserDetailPage() {
                                 {s.isActive ? (
                                   <span
                                     className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                                    style={{ background: '#10b98115', color: '#10b981' }}
+                                    style={{
+                                      background: 'var(--accent-container)',
+                                      color: 'var(--accent-container-foreground)',
+                                    }}
                                   >
                                     Active
                                   </span>
@@ -996,6 +979,29 @@ function UserDetailPage() {
         </DialogContent>
       </Dialog>
 
+      {/* Role change confirmation dialog */}
+      <AlertConfirmDialog
+        open={pendingRole !== null}
+        onOpenChange={(open) => !open && !changeRole.isPending && setPendingRole(null)}
+        title={`Change role to ${ROLE_OPTIONS.find(({ value }) => value === pendingRole)?.label ?? pendingRole}?`}
+        description={`${user?.name || user?.email} gets the permissions of the new role right away.`}
+        confirmLabel="Change role"
+        onConfirm={() => changeRole.mutate(ROLE_ACCESS_MAP[pendingRole as keyof typeof ROLE_ACCESS_MAP])}
+        variant="secondary"
+        isLoading={changeRole.isPending}
+      />
+
+      {/* Ban confirmation dialog; unbanning restores access, so it needs no confirmation. */}
+      <AlertConfirmDialog
+        open={banDialogOpen}
+        onOpenChange={(open) => !open && !toggleStatus.isPending && setBanDialogOpen(false)}
+        title={`Ban ${user?.name || user?.email}?`}
+        description="This will log them out immediately and prevent future sign-ins."
+        confirmLabel="Ban"
+        onConfirm={() => toggleStatus.mutate(false)}
+        isLoading={toggleStatus.isPending}
+      />
+
       {/* Force logout confirmation dialog */}
       <Dialog open={forceLogoutDialogOpen} onOpenChange={(open) => !open && setForceLogoutDialogOpen(false)}>
         <DialogContent>
@@ -1015,27 +1021,17 @@ function UserDetailPage() {
           </p>
 
           {forceLogout.isError && (
-            <div
-              className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
-              style={{
-                borderColor: '#ef444430',
-                background: '#ef444415',
-                color: '#f87171',
-              }}
-            >
+            <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <AlertCircle className="h-4 w-4 shrink-0" />
               {forceLogout.error instanceof Error ? forceLogout.error.message : 'Failed to revoke sessions'}
             </div>
           )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setForceLogoutDialogOpen(false)}>
+            <Button variant="ghost" onClick={() => setForceLogoutDialogOpen(false)}>
               Cancel
             </Button>
-            <Button
-              onClick={() => forceLogout.mutate()}
-              disabled={forceLogout.isPending}
-              style={{ background: '#f59e0b' }}
-            >
+            <Button variant="secondary" onClick={() => forceLogout.mutate()} disabled={forceLogout.isPending}>
               {forceLogout.isPending ? 'Revoking...' : 'Revoke sessions'}
             </Button>
           </DialogFooter>
@@ -1074,20 +1070,14 @@ function UserDetailPage() {
           </div>
 
           {deleteUser.isError && (
-            <div
-              className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
-              style={{
-                borderColor: '#ef444430',
-                background: '#ef444415',
-                color: '#f87171',
-              }}
-            >
+            <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <AlertCircle className="h-4 w-4 shrink-0" />
               {deleteUser.error instanceof Error ? deleteUser.error.message : 'Failed to delete user'}
             </div>
           )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
+            <Button variant="ghost" onClick={() => setDeleteDialogOpen(false)}>
               Cancel
             </Button>
             <Button

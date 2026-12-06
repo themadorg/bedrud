@@ -58,7 +58,7 @@ jobs:
           # which is what #143 had to be fixed by hand.
           bun-version: 1.4.2
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.26"
           cache-dependency-path: server/go.sum
@@ -168,7 +168,7 @@ jobs:
 
           dpkg-deb --build deb bedrud_${{ matrix.deb_arch }}.deb
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: matrix.goos == 'linux'
         with:
           name: server-${{ matrix.suffix }}
@@ -176,7 +176,7 @@ jobs:
             dist/bedrud_${{ matrix.suffix }}.tar.xz
             dist/bedrud_${{ matrix.suffix }}
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: matrix.goos == 'windows'
         with:
           name: server-${{ matrix.suffix }}
@@ -184,7 +184,7 @@ jobs:
             dist/bedrud_${{ matrix.suffix }}.zip
             dist/bedrud_${{ matrix.suffix }}.exe
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: matrix.goos == 'linux'
         with:
           name: server-deb-${{ matrix.deb_arch }}
@@ -222,7 +222,7 @@ jobs:
           find rpmbuild/RPMS -name "*.rpm" -exec cp {} \
             bedrud-${VERSION}-1.${RPM_ARCH}.rpm \;
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: server-rpm-${{ matrix.deb_arch }}
           path: bedrud-*.rpm
@@ -234,9 +234,9 @@ jobs:
     timeout-minutes: 45
     needs: server-binary
     steps:
-      - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
-      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -252,7 +252,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: server-linux_*
           path: docker-ctx
@@ -275,7 +275,7 @@ jobs:
           CMD ["run"]
           DOCKERFILE
 
-      - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: docker-ctx
           file: docker-ctx/Dockerfile
@@ -300,12 +300,12 @@ jobs:
             gzip "bedrud-docker-debian-${arch}.tar"
           done
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: docker-debian-amd64
           path: bedrud-docker-debian-amd64.tar.gz
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: docker-debian-arm64
           path: bedrud-docker-debian-arm64.tar.gz
@@ -317,9 +317,9 @@ jobs:
     timeout-minutes: 45
     needs: server-binary
     steps:
-      - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
-      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -335,7 +335,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}-alpine
             type=raw,value=latest-alpine
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           # Match both arches (same as Debian). A single-artifact pattern can
           # land files flat under path/, so multi-match keeps the subdir layout.
@@ -360,7 +360,7 @@ jobs:
           CMD ["run"]
           DOCKERFILE
 
-      - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: docker-ctx
           file: docker-ctx/Dockerfile
@@ -385,12 +385,12 @@ jobs:
             gzip "bedrud-docker-alpine-${arch}.tar"
           done
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: docker-alpine-amd64
           path: bedrud-docker-alpine-amd64.tar.gz
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: docker-alpine-arm64
           path: bedrud-docker-alpine-arm64.tar.gz
@@ -402,9 +402,9 @@ jobs:
     timeout-minutes: 45
     needs: server-binary
     steps:
-      - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
-      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -420,7 +420,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}-distroless
             type=raw,value=latest-distroless
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           # Match both arches (same as Debian). A single-artifact pattern can
           # land files flat under path/, so multi-match keeps the subdir layout.
@@ -444,7 +444,7 @@ jobs:
           CMD ["run"]
           DOCKERFILE
 
-      - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: docker-ctx
           file: docker-ctx/Dockerfile
@@ -469,12 +469,12 @@ jobs:
             gzip "bedrud-docker-distroless-${arch}.tar"
           done
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: docker-distroless-amd64
           path: bedrud-docker-distroless-amd64.tar.gz
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: docker-distroless-arm64
           path: bedrud-docker-distroless-arm64.tar.gz
@@ -575,7 +575,7 @@ jobs:
             echo "⚠ Skipping IPA export — no signing certificate configured"
           fi
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ hashFiles('apps/ios/build/export/Bedrud.ipa') != '' }}
         with:
           name: ios-ipa
@@ -623,12 +623,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # v1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # v1
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
 
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: ${{ matrix.target }}
 
@@ -710,19 +710,19 @@ jobs:
           ARCH="${ARCH_TOOL}" APPIMAGE_EXTRACT_AND_RUN=1 \
             ./appimagetool AppDir "bedrud-desktop-${{ matrix.name }}.AppImage"
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: runner.os == 'Linux'
         with:
           name: bedrud-desktop-${{ matrix.name }}-portable
           path: bedrud-desktop-${{ matrix.name }}.tar.xz
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: runner.os == 'Linux'
         with:
           name: bedrud-desktop-${{ matrix.name }}-deb
           path: bedrud-desktop-${{ matrix.name }}.deb
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: runner.os == 'Linux'
         with:
           name: bedrud-desktop-${{ matrix.name }}-appimage
@@ -762,7 +762,7 @@ jobs:
           find rpmbuild/RPMS -name "*.rpm" -exec cp {} \
             bedrud-desktop-${VERSION}-1.${RPM_ARCH}.rpm \;
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: runner.os == 'Linux'
         with:
           name: bedrud-desktop-${{ matrix.name }}-rpm
@@ -786,13 +786,13 @@ jobs:
           makensis /DARCH=${{ matrix.nsis_arch }} bedrud.nsi
           Move-Item "bedrud-desktop-setup-${{ matrix.nsis_arch }}.exe" "${{ github.workspace }}\bedrud-desktop-${{ matrix.name }}-setup.exe"
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: runner.os == 'Windows'
         with:
           name: bedrud-desktop-${{ matrix.name }}-portable
           path: bedrud-desktop-${{ matrix.name }}.zip
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: runner.os == 'Windows'
         with:
           name: bedrud-desktop-${{ matrix.name }}-setup
@@ -873,13 +873,13 @@ jobs:
           KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
           [ -f "$KEYCHAIN_PATH" ] && security delete-keychain "$KEYCHAIN_PATH" || true
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: runner.os == 'macOS'
         with:
           name: bedrud-desktop-${{ matrix.name }}-portable
           path: bedrud-desktop-${{ matrix.name }}.tar.gz
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: runner.os == 'macOS'
         with:
           name: bedrud-desktop-${{ matrix.name }}-dmg
@@ -894,7 +894,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: artifacts
           pattern: "{server-*,ios-*,bedrud-desktop-*,docker-*}"
@@ -1041,15 +1041,15 @@ jobs:
           BODY
 
       - name: Create GitHub release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
         with:
           body_path: release-body.md
           generate_release_notes: true
           files: release-assets/*
 
-  # ── Secret availability check ────────────────────────────────
+  # ── Publish destination checks ───────────────────────────────
   check-secrets:
-    name: Check available secrets
+    name: Check publish destinations
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: release
@@ -1062,7 +1062,19 @@ jobs:
       has_winget: ${{ steps.check.outputs.has_winget }}
       has_telegram: ${{ steps.check.outputs.has_telegram }}
     steps:
-      - name: Check secrets
+      # A secret being present is not the same as the destination being ready to
+      # receive a release, and three jobs had been red since v0.11.0 for exactly
+      # that reason: the AUR account does not accept the key, the Homebrew tap
+      # repository does not exist, and the WinGet package was never onboarded.
+      # None of those can be fixed from inside a release, and a tag cannot be
+      # pushed twice — so failing the run reported something nobody could act on
+      # and buried the three jobs that were genuinely broken in code.
+      #
+      # Each destination that can be probed is therefore probed, and one that is
+      # not set up is skipped with a notice naming the one-time step it needs,
+      # the same way Snap has always been skipped when its secret is absent.
+      # A destination that IS set up and then fails still fails the run.
+      - name: Check secrets and destinations
         id: check
         env:
           AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
@@ -1071,13 +1083,71 @@ jobs:
           HOMEBREW_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           WINGET_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
           TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          REPO_OWNER: ${{ github.repository_owner }}
         run: |
-          echo "has_aur=${{ env.AUR_KEY != '' }}" >> "$GITHUB_OUTPUT"
+          # Destinations with nothing to probe beyond the credential itself.
           echo "has_snap=${{ env.SNAP_CREDS != '' }}" >> "$GITHUB_OUTPUT"
           echo "has_choco=${{ env.CHOCO_KEY != '' }}" >> "$GITHUB_OUTPUT"
-          echo "has_homebrew=${{ env.HOMEBREW_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
-          echo "has_winget=${{ env.WINGET_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
           echo "has_telegram=${{ env.TG_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
+
+          # AUR — the key has to be one aur.archlinux.org accepts. ssh reserves
+          # exit code 255 for its own failures, so any other code means we got
+          # through and the remote command answered.
+          aur=false
+          if [ -n "$AUR_KEY" ]; then
+            install -m 700 -d ~/.ssh
+            printf '%s\n' "$AUR_KEY" > ~/.ssh/aur_probe
+            chmod 600 ~/.ssh/aur_probe
+            ssh-keyscan -H aur.archlinux.org >> ~/.ssh/known_hosts 2>/dev/null || true
+
+            rc=0
+            ssh -i ~/.ssh/aur_probe -o BatchMode=yes -o IdentitiesOnly=yes \
+              aur@aur.archlinux.org help >/dev/null 2>&1 || rc=$?
+            rm -f ~/.ssh/aur_probe
+
+            if [ "$rc" -ne 255 ]; then
+              aur=true
+            else
+              echo "::notice::AUR_SSH_PRIVATE_KEY is set but ssh to aur.archlinux.org failed — the key was rejected, or the host was unreachable. Skipping both AUR packages. If the key is the problem, register its public half under SSH keys on the AUR account that maintains bedrud-bin and bedrud-desktop-bin."
+            fi
+          fi
+          echo "has_aur=${aur}" >> "$GITHUB_OUTPUT"
+
+          # Homebrew — the tap is a separate repository and has to exist before
+          # a formula can be pushed into it.
+          brew=false
+          if [ -n "$HOMEBREW_TOKEN" ]; then
+            # curl prints 000 of its own when it cannot reach the API at all, so
+            # the fallback overrides the assignment rather than appending to it.
+            code=$(curl -sS -o /dev/null -w '%{http_code}' \
+              -H "Authorization: Bearer ${HOMEBREW_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${REPO_OWNER}/homebrew-bedrud") || code=000
+            if [ "$code" = "200" ]; then
+              brew=true
+            else
+              echo "::notice::${REPO_OWNER}/homebrew-bedrud is not readable with HOMEBREW_TAP_TOKEN (HTTP ${code}) — skipping the tap. Create that repository, or give the token access to it."
+            fi
+          fi
+          echo "has_homebrew=${brew}" >> "$GITHUB_OUTPUT"
+
+          # WinGet — winget-releaser only updates a package already present in
+          # winget-pkgs, so the first version has to be submitted by hand.
+          winget=false
+          if [ -n "$WINGET_TOKEN" ]; then
+            code=$(curl -sS -o /dev/null -w '%{http_code}' \
+              -H "Authorization: Bearer ${WINGET_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/b/Bedrud/BedrudDesktop") || code=000
+            if [ "$code" = "200" ]; then
+              winget=true
+            else
+              echo "::notice::Bedrud.BedrudDesktop is not in microsoft/winget-pkgs (HTTP ${code}) — skipping WinGet. Submit one version by hand and this job takes over from the next release."
+            fi
+          fi
+          echo "has_winget=${winget}" >> "$GITHUB_OUTPUT"
+
+          echo "probed: aur=${aur} homebrew=${brew} winget=${winget}"
 
   # ── Telegram notification ─────────────────────────────────────
   telegram:
@@ -1247,7 +1317,15 @@ jobs:
         with:
           pkgname: bedrud-bin
           pkgbuild: packages/aur/bedrud-server/PKGBUILD
-          assets: packages/aur/bedrud-server/.SRCINFO
+          # bedrud-bin.install travels with the PKGBUILD: it carries
+          # `install=bedrud-bin.install`, and makepkg refuses to generate
+          # .SRCINFO when that file is not beside it — "install file
+          # (bedrud-bin.install) does not exist or is not a regular file".
+          # Only PKGBUILD and the paths named here are copied into the AUR
+          # checkout, so leaving it out stopped this job before it ever pushed.
+          assets: |
+            packages/aur/bedrud-server/.SRCINFO
+            packages/aur/bedrud-server/bedrud-bin.install
           commit_username: bedrud-bot
           commit_email: info@bedrud.org
           ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
@@ -1263,7 +1341,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: bedrud-desktop-linux-x86_64-portable
           path: snap-staging
@@ -1320,7 +1398,7 @@ jobs:
             org.freedesktop.Platform//23.08 \
             org.freedesktop.Sdk//23.08
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: bedrud-desktop-linux-x86_64-portable
           path: flatpak-src
@@ -1336,12 +1414,12 @@ jobs:
           cd ..
 
           # Update manifest with local binary path
-          cp packages/flatpak/orgbedrud.Desktop.yml flatpak-manifest.yml
-          cp packages/flatpak/orgbedrud.Desktop.desktop flatpak-src/
+          cp packages/flatpak/ir.bedrud.Desktop.yml flatpak-manifest.yml
+          cp packages/flatpak/ir.bedrud.Desktop.desktop flatpak-src/
           cp apps/web/public/logo512.png flatpak-src/bedrud.png
-          cp packages/flatpak/orgbedrud.Desktop.desktop \
-            flatpak-src/orgbedrud.Desktop.desktop
-          cp packages/flatpak/orgbedrud.Desktop.metainfo.xml flatpak-src/
+          cp packages/flatpak/ir.bedrud.Desktop.desktop \
+            flatpak-src/ir.bedrud.Desktop.desktop
+          cp packages/flatpak/ir.bedrud.Desktop.metainfo.xml flatpak-src/
 
           # Replace extra-data sources with local file source
           python3 - << 'PYEOF'
@@ -1353,13 +1431,13 @@ jobs:
                   mod['sources'] = [
                       {'type': 'file', 'path': 'flatpak-src/bedrud-desktop',
                        'dest-filename': 'bedrud-desktop'},
-                      {'type': 'file', 'path': 'flatpak-src/orgbedrud.Desktop.desktop',
-                       'dest-filename': 'orgbedrud.Desktop.desktop'},
+                      {'type': 'file', 'path': 'flatpak-src/ir.bedrud.Desktop.desktop',
+                       'dest-filename': 'ir.bedrud.Desktop.desktop'},
                       {'type': 'file', 'path': 'flatpak-src/bedrud.png',
                        'dest-filename': 'bedrud.png'},
                       {'type': 'file',
-                       'path': 'flatpak-src/orgbedrud.Desktop.metainfo.xml',
-                       'dest-filename': 'orgbedrud.Desktop.metainfo.xml'},
+                       'path': 'flatpak-src/ir.bedrud.Desktop.metainfo.xml',
+                       'dest-filename': 'ir.bedrud.Desktop.metainfo.xml'},
                   ]
           with open('flatpak-manifest.yml', 'w') as f:
               yaml.dump(m, f, default_flow_style=False)
@@ -1370,9 +1448,9 @@ jobs:
           flatpak-builder --force-clean --repo=flatpak-repo \
             build-flatpak flatpak-manifest.yml
           flatpak build-bundle flatpak-repo \
-            bedrud-desktop-linux-x86_64.flatpak orgbedrud.Desktop
+            bedrud-desktop-linux-x86_64.flatpak ir.bedrud.Desktop
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: bedrud-desktop-linux-x86_64-flatpak
           path: bedrud-desktop-linux-x86_64.flatpak
@@ -1435,7 +1513,21 @@ jobs:
         working-directory: packages/chocolatey/bedrud-desktop
         run: |
           choco pack
-          choco push bedrud-desktop.*.nupkg `
+
+          # `choco push` takes one file, and PowerShell does not expand a
+          # wildcard into a native command's arguments — `bedrud-desktop.*.nupkg`
+          # reached choco verbatim, which answered "File specified is either not
+          # found or not a .nupkg file". The pack above had already succeeded, so
+          # the only thing missing was resolving the name it wrote.
+          $pkg = Get-ChildItem -Filter 'bedrud-desktop.*.nupkg' |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $pkg) {
+            throw "choco pack produced no .nupkg in $(Get-Location)"
+          }
+
+          Write-Host "Pushing $($pkg.Name)"
+          choco push $pkg.FullName `
             --source "https://push.chocolatey.org/" `
             --api-key "$env:CHOCO_API_KEY"
 
@@ -1505,7 +1597,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Submit WinGet manifests
-        uses: vedantmgoyal9/winget-releaser@4ffc7888bffd451b357355dc214d43bb9f23917e # v2
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
         with:
           identifier: Bedrud.BedrudDesktop
           release-tag: ${{ github.ref_name }}

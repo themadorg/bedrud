@@ -95,7 +95,7 @@ Use `bg-primary text-primary-foreground` with `rounded-md` or `rounded-lg`:
 **No gradient buttons.** No `linear-gradient(135deg, #6366f1 ...)` on CTAs.
 **No `active:scale-95`** — it feels cheap.
 
-Corners come from the shared scale (`rounded-md` 12px for buttons, `rounded-lg` 12px for fields and inline banners, `rounded-xl` 16px for cards, `rounded-3xl` 28px for sheets, `rounded-sm` 8px for chips and icon-button hover fills, `rounded` 4px for the brand mark, the checkbox square and the tooltip). A hand-rolled control filled with `bg-primary` or `bg-destructive` takes `rounded-lg`, the same 12px the `<Button>` beside it renders; an icon-only button matches its siblings in the same group, or takes `rounded-sm` when it stands alone with a hover fill. A class string that lives in a `.ts` helper counts like one in a `.tsx` file, so any corner sweep runs with `--include="*.ts"` as well. The table with the Android token names is in the root `DESIGN.md`. Never `rounded-[Npx]`.
+Corners come from the shared scale (`rounded-md` 12px for buttons, `rounded-lg` 12px for fields and inline banners, `rounded-xl` 16px for cards, menus and toasts, `rounded-3xl` 28px for sheets, `rounded-full` for badges, `rounded-sm` 8px for filter chips and icon-button hover fills, `rounded` 4px for the brand mark, the checkbox square and the tooltip). A hand-rolled control filled with `bg-primary` or `bg-destructive` takes `rounded-lg`, the same 12px the `<Button>` beside it renders; an icon-only button matches its siblings in the same group, or takes `rounded-sm` when it stands alone with a hover fill. A class string that lives in a `.ts` helper counts like one in a `.tsx` file, so any corner sweep runs with `--include="*.ts"` as well. The table with the Android token names is in the root `DESIGN.md`. Never `rounded-[Npx]`.
 
 ---
 
@@ -168,6 +168,22 @@ Hover lift (`hover:-translate-y-0.5`) is acceptable on room cards only.
 
 Parse raw JSON error bodies before displaying. Show the `error` or `message` field — never raw `{"error":"..."}` strings in the UI.
 
+A failure is never reported by its own text. A catch that shows a message goes through `getErrorMessage(err, fallback)` in `src/lib/errors.ts`, not `err.message`. The sign-in, sign-up, password-reset and verification pages do; the meeting join, admin and WebXDC screens still read `err.message` and are moved over as they are touched. It reports:
+
+- the **server's own explanation** when it sent one, since its wording beats any written here;
+- **"Couldn't reach the server"**, or **"No internet connection"** when the browser is offline, for a request that never arrived. `api.ts` turns the browser's own fetch failure, which differs per engine ("Failed to fetch", "Load failed"), into a `NetworkError`;
+- the call's own **fallback** for anything else. A built-in error's text (a `TypeError`, a `DOMException`) is English and technical and never reaches the reader.
+
+A passkey ceremony reports through `passkeyErrorMessage` in `src/lib/webauthn.ts`, and closing the passkey picker (`isPasskeyCancelled`) is not reported at all, since it was the reader's own choice.
+
+### Session refresh
+
+Only the server refusing the session signs the reader out: a 4xx from `/api/auth/refresh` other than 408 and 429, or a success without a token pair. A refresh that never reaches the server, or meets a 5xx, a timeout or rate limiting, fails the call that needed it and keeps the session. `initialize()` keeps a persisted session through the same failures on page load, so an installed app opened offline or during an outage stays signed in. `refusesSession` in `src/lib/auth.store.ts` is the one place that decides.
+
+### Chat images and the account token
+
+A chat image's address is whatever the sender wrote. Only an image whose scheme, host and port are the account's server's own (`isOnServer` in `components/meeting/chat/chatImageOrigin.ts`) is fetched with the viewer's token and cookies; any other image is fetched without them.
+
 ---
 
 ## Status Indicators
@@ -176,7 +192,12 @@ Parse raw JSON error bodies before displaying. Show the `error` or `message` fie
 |---|---|
 | Live / active | `<span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />` |
 | Inactive | `<span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/30" />` |
-| Admin badge | `border border-destructive/30 bg-destructive/10 text-destructive` |
+| Label beside a name ("Admin") | `<Badge>` — a pill on `bg-accent-container text-accent-container-foreground` |
+| Banned / restricted | `border border-warning/30 bg-warning/10 text-warning` — never the error red, since nothing failed |
+
+Red is for real errors and irreversible actions only, and an error always comes with words. Toasts go
+through `@/components/ui/sonner`; which kind a message takes is listed under Toasts in the root
+`DESIGN.md`.
 
 ---
 
@@ -309,27 +330,28 @@ top-right cluster stays visible behind the sheet instead; only the controls bar 
 ## Phone meeting controls
 
 Below the breakpoint, `ControlsBar` renders `MeetingControlsPill` instead of the desktop bar. One
-surface anchored to the bottom: handle, options panel, controls row. The options unfold *above* the
-controls, so the controls never move.
+surface anchored to the bottom: a handle labelled "More options", then the controls row. The handle
+opens `MeetingOptionsSheet`, an ordinary `BedrudSheet` titled "More options".
 
 Five controls, in Android's order: camera, screen share, mic pill, chat, leave. Chat has no
 top-right toggle on a phone — the pill is its only entry point.
 
 Four things are easy to get wrong:
 
-- **The panel is not a sheet.** Do not rebuild it on a bottom-sheet primitive. A sheet puts the
-  options on a second surface carrying its own copy of the controls, which is the bug Android's
-  `MeetingControlsPanel` documents at length.
+- **The options are a sheet, and the pill is controls only.** They used to unfold out of the pill.
+  Android reversed that in bedrud-android#262 because the grown pill read as a custom surface beside
+  every other sheet, and the web followed. Do not grow the pill again, and do not copy the call
+  controls into the sheet: two copies of the same buttons at two elevations was the original bug.
 - **Only the bar element branches on `useIsMobile()`, never the whole component.** The settings and
   app-gallery dialogs render after it and are reached from both surfaces; an early return for the
   phone silently makes those rows do nothing.
-- **The drag threshold lives in `controlsPanelDrag.ts`,** not in the component. `controlsPill.test.ts`
-  fails if a bare `24` appears in `MeetingControlsPill.tsx`.
+- **Scrim, drag-down and Escape are the sheet's.** The pill carries no gesture or overlay of its own;
+  `controlsPill.test.ts` fails if one comes back.
 - **Audio devices are rows, not a second surface.** Microphones, speakers and noise modes are
-  panel rows with a check on the active one. They used to be a full-screen dialog over the call.
+  sheet rows with a check on the active one. They used to be a full-screen dialog over the call.
 
 The row list is pure and lives in `meetingOptionRows.ts`; icons come from `meetingOptionIcon` in
-`MeetingOptionsPanel.tsx`, which the desktop `⋯` menu shares. Fixed row ids are a union, so adding
+`MeetingOptionsSheet.tsx`, which the desktop `⋯` menu shares. Fixed row ids are a union, so adding
 one fails the type check at the icon map until it is given an icon. Device rows carry their device
 id after a `microphone:` / `speaker:` / `noise:` prefix.
 
@@ -346,7 +368,7 @@ Phone settings live on one scrolling page at `/settings`, one section per panel,
 
 `/dashboard` is one list at every width. The quick-join bar is always visible and resolves its field through `parseJoinInput` in `src/lib/join-input.ts`, which accepts a full meeting URL, a bare `/m/` or `/c/` path, or a plain room name, and returns null for anything else. The "New room" button beside it is desktop-only; phones create from the floating button in `MobileBottomNav`.
 
-Two filter chips, All and My Rooms, replace the tabs the page used to carry. `FilterChip` wears `badgeVariants` so the chip corner stays single-sourced. Under All the list holds server rooms and rooms known only from this device's history, merged and ordered by `mergeDashboardRooms` in `src/lib/dashboard-room-list.ts`; under My Rooms it holds server rooms only. `RoomCard` renders both kinds: a locally known room has no capacity, visibility or capability row, and carries Remove where an owned room carries Settings and Delete.
+Two filter chips, All and My Rooms, replace the tabs the page used to carry. `FilterChip` wears `badgeVariants` with `shape: 'chip'` so the chip corner stays single-sourced. Under All the list holds server rooms and rooms known only from this device's history, merged and ordered by `mergeDashboardRooms` in `src/lib/dashboard-room-list.ts`; under My Rooms it holds server rooms only. `RoomCard` renders both kinds: a locally known room has no capacity, visibility or capability row, and carries Remove where an owned room carries Settings and Delete.
 
 The admin tree has no phone layout, so `MobileBottomNav` deliberately has no Admin tab even though the Android client shows one.
 
