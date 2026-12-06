@@ -9,6 +9,7 @@ import { WifiOff } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { api } from '#/lib/api'
+import { type ArchivedOwnedResponse, recreateRoomRequest } from '#/lib/archived-room'
 import { useAudioPreferencesStore } from '#/lib/audio-preferences.store'
 import { useAuthStore } from '#/lib/auth.store'
 import { useExperimentalPreferencesStore } from '#/lib/experimental-preferences.store'
@@ -30,6 +31,7 @@ import {
 } from '#/lib/meeting-debug-log'
 import { readMeetingDeviceId } from '#/lib/meeting-device-storage'
 import { useRecentRoomsStore } from '#/lib/recent-rooms.store'
+import { getPublicSettings } from '#/lib/use-public-settings'
 import { usePinnedParticipants } from '#/lib/usePinnedParticipants'
 import { isGuestUser, useUserStore } from '#/lib/user.store'
 import { useVideoPreferencesStore } from '#/lib/video-preferences.store'
@@ -85,21 +87,6 @@ interface JoinResponse {
   accessToken?: string
   refreshToken?: string
   tokens?: { accessToken: string; refreshToken?: string | null }
-}
-
-interface ArchivedOwnedResponse {
-  status: 'archived_owned'
-  name: string
-  mode: string
-  settings: {
-    allowChat: boolean
-    allowVideo: boolean
-    allowAudio: boolean
-    requireApproval: boolean
-    e2ee: boolean
-    isPersistent: boolean
-    recordingsAllowed: boolean
-  }
 }
 
 /** Always-on transport diagnostics (console + copyable ring buffer for bug reports). */
@@ -241,13 +228,13 @@ function MeetingPage() {
   // null = waiting to decide, '' = authenticated (skip dialog), string = confirmed guest name
   const [guestName, setGuestName] = useState<string | null>(null)
   const [guestInput, setGuestInput] = useState('')
+  // null while the public settings load, so the guest form never flashes on a closed instance.
+  const [guestJoinPolicy, setGuestJoinPolicy] = useState<{ blocked: boolean; registrationEnabled: boolean } | null>(
+    null,
+  )
   const [wasKicked, setWasKicked] = useState(false)
   const [wasRoomDeleted, setWasRoomDeleted] = useState(false)
-  const [archivedRoom, setArchivedRoom] = useState<{
-    name: string
-    mode: string
-    settings: ArchivedOwnedResponse['settings']
-  } | null>(null)
+  const [archivedRoom, setArchivedRoom] = useState<ArchivedOwnedResponse | null>(null)
   const redirectTargetRef = useRef({ to: '/auth/login', search: { redirect: undefined } as { redirect?: string } })
   const deletionTypeRef = useRef<'user_deleted' | 'room_closed'>('room_closed')
 
@@ -304,6 +291,27 @@ function MeetingPage() {
     setGuestName(tokens ? '' : null)
     setMounted(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tokens])
+
+  // Mirrors the server's guest-join policy; invite-only instances still accept guests.
+  useEffect(() => {
+    if (tokens) return
+    let cancelled = false
+    getPublicSettings()
+      .then((settings) => {
+        if (cancelled) return
+        setGuestJoinPolicy({
+          blocked: !settings.registrationEnabled || !settings.guestLoginEnabled,
+          registrationEnabled: settings.registrationEnabled,
+        })
+      })
+      .catch(() => {
+        // The server still enforces the policy, so an unreadable settings response keeps the form.
+        if (!cancelled) setGuestJoinPolicy({ blocked: false, registrationEnabled: true })
+      })
+    return () => {
+      cancelled = true
+    }
   }, [tokens])
 
   // Audio preferences — derive MediaTrackConstraints from stored settings
@@ -548,8 +556,7 @@ function MeetingPage() {
           if (cancelledRef.current) return
           // Archived room owned by current user — show recreate dialog
           if ((data as unknown as ArchivedOwnedResponse).status === 'archived_owned') {
-            const ar = data as unknown as ArchivedOwnedResponse
-            setArchivedRoom({ name: ar.name, mode: ar.mode, settings: ar.settings })
+            setArchivedRoom(data as unknown as ArchivedOwnedResponse)
             return
           }
           if (!data.id) {
@@ -562,8 +569,8 @@ function MeetingPage() {
         .catch((err: Error) => {
           if (!cancelledRef.current) setJoinError(err.message)
         })
-    } else if (guestName !== null && guestName !== '') {
-      // Guest with confirmed name
+    } else if (guestJoinPolicy?.blocked === false && guestName !== null && guestName !== '') {
+      // Guest with confirmed name, on an instance that accepts guests
       api
         .post<JoinResponse>('/api/room/guest-join', { roomName: meetId, guestName })
         .then((data) => {
@@ -582,7 +589,7 @@ function MeetingPage() {
           if (!cancelledRef.current) setJoinError(err.message)
         })
     }
-  }, [meetId, tokens, guestName, joinData, addRecent])
+  }, [meetId, tokens, guestName, guestJoinPolicy, joinData, addRecent])
 
   // Still on server or waiting for client mount — show neutral spinner to avoid SSR flash
   if (!mounted) {
@@ -593,6 +600,42 @@ function MeetingPage() {
   // Guard with mounted to avoid SSR flash — localStorage unavailable on server,
   // so guestName is always null and tokens always null during SSR.
   if (mounted && !tokens && guestName === null) {
+    if (guestJoinPolicy === null) {
+      return <MeetLoadingScreen />
+    }
+    if (guestJoinPolicy.blocked) {
+      return (
+        <div className="meet-room app-fixed-viewport flex items-center justify-center bg-[var(--meet-bg)]">
+          <div className="meet-prejoin-panel flex flex-col gap-5">
+            <div>
+              <p className="m-0 text-[17px] font-semibold text-[var(--meet-fg)]">Guest access is disabled</p>
+              <p className="m-0 mt-1.5 text-[13px] text-[var(--meet-fg-muted)]">
+                Sign in to join <span className="text-[var(--meet-btn-muted-fg)]">{meetId}</span>
+              </p>
+            </div>
+            <div className="flex gap-2.5">
+              <Button
+                type="button"
+                onClick={() => navigate({ to: '/auth/login', search: { redirect: `/m/${meetId}` } })}
+                className="flex-1 rounded-lg py-2.5"
+              >
+                Sign in
+              </Button>
+              {guestJoinPolicy.registrationEnabled ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => navigate({ to: '/auth/register' })}
+                  className="rounded-lg border-[var(--meet-border)] px-3.5 py-2.5 text-[13px] text-[var(--meet-fg-muted)]"
+                >
+                  Sign up
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )
+    }
     return (
       <div className="meet-room app-fixed-viewport flex items-center justify-center bg-[var(--meet-bg)]">
         <div className="meet-prejoin-panel flex flex-col gap-5">
@@ -651,11 +694,7 @@ function MeetingPage() {
               type="button"
               onClick={() => {
                 api
-                  .post<{ name: string }>('/api/room/create', {
-                    name: archivedRoom.name,
-                    mode: archivedRoom.mode,
-                    settings: archivedRoom.settings,
-                  })
+                  .post<{ name: string }>('/api/room/create', recreateRoomRequest(archivedRoom))
                   .then((room) => {
                     if (cancelledRef.current) return
                     setArchivedRoom(null)
@@ -665,8 +704,7 @@ function MeetingPage() {
                       .then((data) => {
                         if (cancelledRef.current) return
                         if ((data as unknown as ArchivedOwnedResponse).status === 'archived_owned') {
-                          const ar = data as unknown as ArchivedOwnedResponse
-                          setArchivedRoom({ name: ar.name, mode: ar.mode, settings: ar.settings })
+                          setArchivedRoom(data as unknown as ArchivedOwnedResponse)
                           return
                         }
                         if (!data.id) {

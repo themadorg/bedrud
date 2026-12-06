@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { PushToTalkKeyCapture } from '#/components/settings/PushToTalkKeyCapture'
 import {
   type AudioPreferences,
+  type JoinSoundMode,
   type NoiseSuppressionMode,
   useAudioPreferencesStore,
 } from '#/lib/audio-preferences.store'
@@ -29,6 +30,12 @@ const MODES: { value: NoiseSuppressionMode; label: string; icon: React.ElementTy
 
 const SEGMENTS = 32
 
+const JOIN_SOUND_OPTIONS: { value: JoinSoundMode; label: string }[] = [
+  { value: 'welcome', label: 'Welcome sounds' },
+  { value: 'chime', label: 'Chime only' },
+  { value: 'off', label: 'Off' },
+]
+
 const BEEP_INTERVALS: { value: number; label: string }[] = [
   { value: 3000, label: '3s' },
   { value: 10000, label: '10s' },
@@ -37,9 +44,16 @@ const BEEP_INTERVALS: { value: number; label: string }[] = [
   { value: 120000, label: '2 min' },
 ]
 
+/**
+ * `relative` is load-bearing. The segment holds its radio input as an `sr-only` child, which is
+ * `position: absolute`: with no positioned label around it the input resolves its containing block
+ * to the settings dialog itself, so once the panel is scrolled the input sits past the dialog's
+ * bottom edge. Clicking a segment then focuses it, and the browser scrolls the dialog — which is
+ * `overflow-hidden`, so nothing can scroll it back — to bring the input into view.
+ */
 function modeSegmentClass(active: boolean, meeting: boolean, disabled: boolean) {
   return cn(
-    'flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium transition-colors',
+    'relative flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium transition-colors',
     active
       ? meeting
         ? 'bg-[var(--meet-btn-muted-bg)] text-[var(--meet-btn-muted-fg)]'
@@ -305,6 +319,8 @@ export function AudioSettingsPanel({ tone = 'default' }: { tone?: SettingsPanelT
   }, [mode, rnnoiseAllowed, krispAllowed, setMode])
 
   const krispLicenseAcknowledged = useAudioPreferencesStore((s) => s.krispLicenseAcknowledged)
+  const joinSoundMode = useAudioPreferencesStore((s) => s.joinSoundMode)
+  const setJoinSoundMode = useAudioPreferencesStore((s) => s.setJoinSoundMode)
 
   const audioPrefsRef = useRef<AudioPreferences>({
     noiseSuppressionMode: mode,
@@ -317,6 +333,7 @@ export function AudioSettingsPanel({ tone = 'default' }: { tone?: SettingsPanelT
     pushToTalkEnabled,
     pushToTalkKey,
     krispLicenseAcknowledged,
+    joinSoundMode,
   })
   audioPrefsRef.current = {
     noiseSuppressionMode: mode,
@@ -329,6 +346,7 @@ export function AudioSettingsPanel({ tone = 'default' }: { tone?: SettingsPanelT
     pushToTalkEnabled,
     pushToTalkKey,
     krispLicenseAcknowledged,
+    joinSoundMode,
   }
 
   const syncMutation = useMutation({
@@ -352,6 +370,7 @@ export function AudioSettingsPanel({ tone = 'default' }: { tone?: SettingsPanelT
     pushToTalkEnabled,
     pushToTalkKey,
     krispLicenseAcknowledged,
+    joinSoundMode,
   ])
 
   useEffect(() => {
@@ -663,6 +682,35 @@ export function AudioSettingsPanel({ tone = 'default' }: { tone?: SettingsPanelT
               </div>
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="border-b px-5 py-3">
+          <CardTitle className="text-sm font-semibold">Join sounds</CardTitle>
+          <CardDescription className="text-xs text-muted-foreground">
+            What you hear when someone joins a meeting
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="p-5">
+          <div className={segmentTrackClass} role="radiogroup" aria-label="Join sounds">
+            {JOIN_SOUND_OPTIONS.map(({ value, label }) => {
+              const active = joinSoundMode === value
+              return (
+                <label key={value} className={cn(modeSegmentClass(active, meeting, false), 'cursor-pointer')}>
+                  <input
+                    type="radio"
+                    name="join-sound-mode"
+                    value={value}
+                    checked={active}
+                    onChange={() => setJoinSoundMode(value)}
+                    className="sr-only"
+                  />
+                  {label}
+                </label>
+              )
+            })}
+          </div>
         </CardContent>
       </Card>
 

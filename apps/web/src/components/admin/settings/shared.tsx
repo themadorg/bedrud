@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { CheckCircle2, Loader2, XCircle } from 'lucide-react'
+import { CheckCircle2, Eye, EyeOff, Loader2, XCircle } from 'lucide-react'
 import { useId, useState } from 'react'
 import { api } from '#/lib/api'
 import { getErrorMessage } from '#/lib/errors'
@@ -12,6 +12,20 @@ import type { SystemSettings } from './types'
 
 /** Placeholder the API returns instead of a stored secret; sending it back means "unchanged". */
 export const MASKED_SECRET = '••••••••'
+
+/** Same bounds the server enforces in applySettingsFields (admin_handler.go). */
+export const WELCOME_SOUND_LIMIT_BOUNDS = {
+  maxBytes: 1024 * 1024,
+  maxDurationSeconds: 30,
+  minPeakDbfs: -30,
+  minLoudnessLufs: -50,
+} as const
+
+/** Parses a number field, keeping the previous value while the text is not a number yet. */
+export function numOrPrev(v: string, prev: number): number {
+  const parsed = Number(v)
+  return Number.isNaN(parsed) ? prev : parsed
+}
 
 export function Section({
   title,
@@ -63,27 +77,52 @@ export function TextInput({
   placeholder?: string
   mono?: boolean
   disabled?: boolean
-  type?: 'text' | 'number' | 'url' | 'email'
+  type?: 'text' | 'number' | 'url' | 'email' | 'password'
   min?: number
   max?: number
   pattern?: string
   required?: boolean
   error?: string
 }) {
+  const [showSecret, setShowSecret] = useState(false)
+  const secret = type === 'password'
+
   return (
     <div>
-      <Input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        disabled={disabled}
-        type={type ?? 'text'}
-        min={min}
-        max={max}
-        pattern={pattern}
-        required={required}
-        className={cn('h-8 px-1 text-xs', error ? 'border-destructive' : 'border-transparent', mono && 'font-mono')}
-      />
+      <div className="relative">
+        <Input
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          disabled={disabled}
+          type={secret && showSecret ? 'text' : (type ?? 'text')}
+          // Stops the browser from offering the admin's own saved site password for a service credential.
+          autoComplete={secret ? 'new-password' : undefined}
+          min={min}
+          max={max}
+          pattern={pattern}
+          required={required}
+          className={cn(
+            'h-8 px-1 text-xs',
+            error ? 'border-destructive' : 'border-transparent',
+            mono && 'font-mono',
+            secret && 'pe-8',
+          )}
+        />
+        {secret && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => setShowSecret((shown) => !shown)}
+            className="absolute end-1 top-1/2 h-6 w-6 -translate-y-1/2"
+            tabIndex={-1}
+            aria-label={showSecret ? 'Hide secret' : 'Show secret'}
+          >
+            {showSecret ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          </Button>
+        )}
+      </div>
       {error && <p className="mt-0.5 text-[10px] text-destructive">{error}</p>}
     </div>
   )
@@ -170,6 +209,19 @@ export function validateLocalSettings(s: SystemSettings): Record<string, string>
   }
   if (s.webxdcMaxEntries != null && (s.webxdcMaxEntries < 0 || s.webxdcMaxEntries > 10000)) {
     errors.webxdcMaxEntries = 'Must be 0–10000'
+  }
+  const bounds = WELCOME_SOUND_LIMIT_BOUNDS
+  if (s.welcomeSoundMaxBytes < 0 || s.welcomeSoundMaxBytes > bounds.maxBytes) {
+    errors.welcomeSoundMaxBytes = `Must be 0–${bounds.maxBytes} bytes`
+  }
+  if (s.welcomeSoundMaxDurationSeconds < 0 || s.welcomeSoundMaxDurationSeconds > bounds.maxDurationSeconds) {
+    errors.welcomeSoundMaxDurationSeconds = `Must be 0–${bounds.maxDurationSeconds} seconds`
+  }
+  if (s.welcomeSoundMaxPeakDbfs < bounds.minPeakDbfs || s.welcomeSoundMaxPeakDbfs > 0) {
+    errors.welcomeSoundMaxPeakDbfs = `Must be ${bounds.minPeakDbfs} to 0 dBFS`
+  }
+  if (s.welcomeSoundMaxLoudnessLufs < bounds.minLoudnessLufs || s.welcomeSoundMaxLoudnessLufs > 0) {
+    errors.welcomeSoundMaxLoudnessLufs = `Must be ${bounds.minLoudnessLufs} to 0 LUFS`
   }
   for (const [name, val] of strictUrlFields) {
     if (!val) continue
