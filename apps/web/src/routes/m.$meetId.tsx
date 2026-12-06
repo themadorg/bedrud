@@ -80,6 +80,7 @@ interface JoinResponse {
   createdBy?: string
   isPublic?: boolean
   settings?: {
+    allowChat?: boolean
     recordingsAllowed: boolean
   }
   activeRecordingId?: string
@@ -187,6 +188,8 @@ function LiveKitTransportDiagnostics({
 
 export const Route = createFileRoute('/m/$meetId')({
   ssr: false,
+  // A chat link to another room navigates here in place; a fresh page drops the old room's join and call state.
+  remountDeps: ({ params }) => params.meetId,
   head: () => ({ meta: [{ title: 'Meeting — Bedrud' }] }),
   component: MeetingPage,
 })
@@ -693,6 +696,7 @@ function MeetingPage() {
             <Button
               type="button"
               onClick={() => {
+                // The ended-room answer has no public setting or limit; without the room list the room would come back private.
                 api
                   .post<{ name: string }>('/api/room/create', recreateRoomRequest(archivedRoom))
                   .then((room) => {
@@ -718,7 +722,10 @@ function MeetingPage() {
                       })
                   })
                   .catch((err: Error) => {
-                    if (!cancelledRef.current) setJoinError(err.message)
+                    if (cancelledRef.current) return
+                    // The ended-room screen would otherwise hide the error; Retry brings it back.
+                    setArchivedRoom(null)
+                    setJoinError(err.message)
                   })
               }}
               className="flex-1 rounded-lg py-2.5"
@@ -886,6 +893,7 @@ function MeetingPage() {
               adminId={adminId ?? ''}
               createdBy={createdBy ?? ''}
               isPublic={isPublic}
+              allowChat={joinData.settings?.allowChat ?? true}
               // TODO oncoming feature
               recordingsAllowed={false}
               // TODO oncoming feature
