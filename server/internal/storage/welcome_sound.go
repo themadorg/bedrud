@@ -85,6 +85,12 @@ func looksLikeMP3(data []byte) bool {
 // so an overlong clip never decodes in full. A mono MP3 comes back as two identical channels,
 // so those are folded into one.
 func decodeWelcomeSound(data []byte, maxSeconds int) (channels [][]float64, sampleRate int, truncated bool, err error) {
+	// go-mp3 panics (index out of range) on some malformed frames; treat that as a bad upload.
+	defer func() {
+		if recover() != nil {
+			channels, sampleRate, truncated, err = nil, 0, false, ErrWelcomeSoundUnsupported
+		}
+	}()
 	decoder, err := mp3.NewDecoder(bytes.NewReader(data))
 	if err != nil {
 		return nil, 0, false, ErrWelcomeSoundUnsupported
@@ -104,7 +110,7 @@ func decodeWelcomeSound(data []byte, maxSeconds int) (channels [][]float64, samp
 	for {
 		read, readErr := io.ReadFull(decoder, buffer)
 		for offset := 0; offset+decodedBytesPerFrame <= read; offset += decodedBytesPerFrame {
-			if len(left) == maxFrames {
+			if len(left) >= maxFrames { // a non-positive limit rejects every clip
 				return nil, 0, true, nil
 			}
 			leftSample := int16(binary.LittleEndian.Uint16(buffer[offset:]))

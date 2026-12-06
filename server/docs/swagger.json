@@ -1164,6 +1164,12 @@
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
+                    "409": {
+                        "description": "Another active room holds the name",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Failed to reactivate",
                         "schema": {
@@ -1363,7 +1369,7 @@
         },
         "/admin/settings/send-test-email": {
             "post": {
-                "description": "Send a synchronous test email to verify SMTP configuration. Superadmin access required.",
+                "description": "Send a test email immediately (not queued) through the saved mail configuration — database overrides on config.yaml, the same transport transactional mail uses. Times out after 30s. Superadmin access required.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1394,7 +1400,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid request or SMTP error",
+                        "description": "Invalid request, mail not configured, or delivery error",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -1412,7 +1418,7 @@
                         }
                     },
                     "408": {
-                        "description": "SMTP connection timed out",
+                        "description": "Mail server did not respond within 30s",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -2867,7 +2873,7 @@
         },
         "/api/health": {
             "get": {
-                "description": "Get the health status of the service",
+                "description": "Get the health status of the service, plus the instance's display name and version. Needs no session.\nserverName resolves to the admin-set name, then server.domain, then \"Bedrud\"; it is omitted if settings cannot be read.",
                 "produces": [
                     "application/json"
                 ],
@@ -2877,7 +2883,7 @@
                 "summary": "Health check endpoint",
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "status, time, version, serverName",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -3981,7 +3987,7 @@
         },
         "/health": {
             "get": {
-                "description": "Get the health status of the service",
+                "description": "Get the health status of the service, plus the instance's display name and version. Needs no session.\nserverName resolves to the admin-set name, then server.domain, then \"Bedrud\"; it is omitted if settings cannot be read.",
                 "produces": [
                     "application/json"
                 ],
@@ -3991,7 +3997,7 @@
                 "summary": "Health check endpoint",
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "status, time, version, serverName",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -4024,6 +4030,15 @@
                         }
                     },
                     "400": {
+                        "description": "Invalid payload",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
                         "description": "Invalid signature",
                         "schema": {
                             "type": "object",
@@ -4264,6 +4279,12 @@
                     },
                     "400": {
                         "description": "Invalid request or guest name required",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Registration or guest login disabled, room private, full, or guest banned",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }

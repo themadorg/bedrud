@@ -223,9 +223,6 @@ func run() error {
 	// TODO oncoming feature: recordingStore, scheduler recording cleanup
 	// recordingStore := storage.NewRecordingStore(&cfg.Recording, &cfg.Chat.Uploads.S3)
 
-	scheduler.Initialize(database.GetDB(), roomRepo, userRepo, recordingRepo, &cfg.LiveKit, &cfg.Server, nil, nil)
-	defer scheduler.Stop()
-
 	// ===============================
 	// Services
 	// ===============================
@@ -261,7 +258,7 @@ func run() error {
 	// ===============================
 	api := app.Group("/api")
 
-	api.Get("/health", healthCheck)
+	api.Get("/health", handlers.Health(settingsRepo, "dev"))
 	api.Get("/ready", readinessCheck)
 
 	if os.Getenv("DISABLE_API_DOCS") == "" {
@@ -350,6 +347,8 @@ func run() error {
 		}
 	}
 	uploadTracker := storage.NewChatUploadTracker(database.GetDB(), uploadDir, s3Deleter)
+	scheduler.Initialize(database.GetDB(), roomRepo, userRepo, recordingRepo, &cfg.LiveKit, &cfg.Server, nil, nil, settingsRepo, uploadTracker)
+	defer scheduler.Stop()
 	lkClient := lkutil.NewClient(&cfg.LiveKit)
 	// TODO oncoming feature: egress client, recording service, recording handler
 	// egressClient, err := lkutil.NewEgressClient(&cfg.LiveKit)
@@ -384,7 +383,7 @@ func run() error {
 		"room_delete":       queue.NewRoomDeleteHandler(cleanupSvc, roomRepo),
 		"room_suspend":      queue.NewRoomSuspendHandler(cleanupSvc, roomRepo),
 		"chat_upload_s3":    queue.NewChatUploadS3Handler(storage.NewChatUploadStore(&cfg.Chat.Uploads), uploadTracker),
-		"send_email":        queue.NewSendEmailHandler(&cfg.Email),
+		"send_email":        queue.NewSendEmailHandler(&cfg.Email, settingsRepo),
 		"dispatch_webhook":  queue.NewDispatchWebhookHandler(),
 		"process_recording": queue.NewProcessRecordingHandler(recordingRepo, webhookRepo, cfg.LiveKit.Host, cfg.LiveKit.InternalHost, cfg.LiveKit.APIKey, cfg.LiveKit.APISecret, recordingStore),
 		"recording_delete":  queue.NewRecordingDeleteHandler(recordingRepo),
@@ -578,6 +577,7 @@ func run() error {
 		adminGroup.Delete("/webxdc/catalog/:id", webxdcHandler.AdminDeleteInstanceCatalog)
 	}
 	adminGroup.Put("/settings", adminHandler.UpdateSettings)
+	adminGroup.Post("/settings/send-test-email", adminHandler.SendTestEmail)
 	adminGroup.Post("/settings/validate", adminHandler.ValidateSettingsConnectivity)
 	adminGroup.Get("/invite-tokens", adminHandler.ListInviteTokens)
 	adminGroup.Post("/invite-tokens", adminHandler.CreateInviteToken)
@@ -679,26 +679,6 @@ func run() error {
 
 	log.Info().Msg("Shutting down server...")
 	return app.Shutdown()
-}
-
-// @Summary Health check endpoint
-// @Description Get the health status of the service
-// @Tags health
-// @Produce json
-// @Success 200 {object} map[string]interface{}
-// @Router /health [get]
-// @Router /api/health [get]
-// Health check handler
-func healthCheck(c *fiber.Ctx) error {
-	log.Info().
-		Str("path", c.Path()).
-		Str("ip", c.IP()).
-		Msg("Health check request received")
-
-	return c.JSON(fiber.Map{
-		"status": "healthy",
-		"time":   time.Now().Unix(),
-	})
 }
 
 // @Summary Readiness check endpoint

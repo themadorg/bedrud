@@ -192,3 +192,30 @@ func TestResolveWelcomeSoundFile(t *testing.T) {
 		}
 	})
 }
+
+func TestDecodeWelcomeSoundHostileInput(t *testing.T) {
+	valid := readWelcomeSoundFixture(t, "valid.mp3")
+
+	t.Run("should reject every clip when the length limit is not positive", func(t *testing.T) {
+		_, _, truncated, err := decodeWelcomeSound(valid, 0)
+		if err != nil || !truncated {
+			t.Fatalf("expected truncated with no error, got truncated=%v err=%v", truncated, err)
+		}
+	})
+
+	t.Run("should turn decoder panics on corrupted frames into an unsupported error", func(t *testing.T) {
+		// Deterministic byte flips; go-mp3 panics on a small share of these.
+		seed := uint32(1)
+		for i := range 3000 {
+			data := append([]byte(nil), valid...)
+			for range 8 {
+				seed = seed*1664525 + 1013904223
+				data[16+int(seed%uint32(len(data)-16))] ^= byte(seed >> 24)
+			}
+			_, _, _, err := decodeWelcomeSound(data, 7)
+			if err != nil && !errors.Is(err, ErrWelcomeSoundUnsupported) && !errors.Is(err, ErrWelcomeSoundSampleRate) {
+				t.Fatalf("mutation %d: unexpected error %v", i, err)
+			}
+		}
+	})
+}

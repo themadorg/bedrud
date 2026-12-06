@@ -33,14 +33,14 @@ func (filter *biquad) process(sample float64) float64 {
 }
 
 // kWeightingFilters returns the high-shelf and high-pass stages of the BS.1770 K-weighting.
-func kWeightingFilters(sampleRate int) (*biquad, *biquad) {
+func kWeightingFilters(sampleRate int) (shelf, highPass *biquad) {
 	rate := float64(sampleRate)
 
 	shelfK := math.Tan(math.Pi * kWeightingShelfFrequency / rate)
 	shelfVh := math.Pow(10, kWeightingShelfGainDb/20)
 	shelfVb := math.Pow(shelfVh, kWeightingShelfVbExponent)
 	shelfA0 := 1 + shelfK/kWeightingShelfQ + shelfK*shelfK
-	shelf := &biquad{
+	shelf = &biquad{
 		b0: (shelfVh + shelfVb*shelfK/kWeightingShelfQ + shelfK*shelfK) / shelfA0,
 		b1: 2 * (shelfK*shelfK - shelfVh) / shelfA0,
 		b2: (shelfVh - shelfVb*shelfK/kWeightingShelfQ + shelfK*shelfK) / shelfA0,
@@ -50,7 +50,7 @@ func kWeightingFilters(sampleRate int) (*biquad, *biquad) {
 
 	highPassK := math.Tan(math.Pi * kWeightingHighPassFreq / rate)
 	highPassA0 := 1 + highPassK/kWeightingHighPassQ + highPassK*highPassK
-	highPass := &biquad{
+	highPass = &biquad{
 		b0: 1,
 		b1: -2,
 		b2: 1,

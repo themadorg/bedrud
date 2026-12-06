@@ -186,6 +186,40 @@ func TestRoomRepository_GetRoomByName_PrefersActiveOverArchived(t *testing.T) {
 	}
 }
 
+// assertReactivationRejectsTakenName suspends a room, lets a new room take its
+// name, then reactivates the first one the way the admin endpoint and the room
+// CLI do. Only idx_rooms_active_name stands in the way there, so the violation
+// has to come back as ErrRoomNameTaken rather than a raw driver error the
+// handler reports as a 500. Shared by both dialects because each driver words
+// that error differently.
+func assertReactivationRejectsTakenName(t *testing.T, repo *RoomRepository, db *gorm.DB) {
+	t.Helper()
+
+	db.Create(&models.User{ID: testUserIDRoom, Email: "user@ex.com", Name: "Creator", Provider: "local", IsActive: true})
+	suspended, err := repo.CreateRoom(testUserIDRoom, "standup", false, "standard", 0, &models.RoomSettings{})
+	if err != nil {
+		t.Fatalf("create first room: %v", err)
+	}
+	suspended.IsActive = false
+	if err := repo.UpdateRoom(suspended); err != nil {
+		t.Fatalf("suspend first room: %v", err)
+	}
+	if _, err := repo.CreateRoom(testUserIDRoom, "standup", false, "standard", 0, &models.RoomSettings{}); err != nil {
+		t.Fatalf("a suspended room's name should be reusable: %v", err)
+	}
+
+	suspended.IsActive = true
+	err = repo.UpdateRoom(suspended)
+	if !errors.Is(err, models.ErrRoomNameTaken) {
+		t.Fatalf("reactivating onto a taken name: expected ErrRoomNameTaken, got %v", err)
+	}
+}
+
+func TestRoomRepository_UpdateRoom_ReactivationOntoTakenNameIsRejected(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	assertReactivationRejectsTakenName(t, NewRoomRepository(db), db)
+}
+
 func TestRoomRepository_AddParticipant(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	repo := NewRoomRepository(db)
@@ -2229,5 +2263,39 @@ func TestRoomRepository_CountStaleRooms_None(t *testing.T) {
 	}
 	if count != 0 {
 		t.Fatalf("expected 0 stale rooms, got %d", count)
+	}
+}
+
+func TestStartOfDay_IsMidnightOfTheUTCDayContainingT(t *testing.T) {
+	east := time.FixedZone("+0330", 3*3600+1800)
+	west := time.FixedZone("-0400", -4*3600)
+	sep3 := time.Date(2026, 9, 3, 0, 0, 0, 0, time.UTC)
+	sep4 := time.Date(2026, 9, 4, 0, 0, 0, 0, time.UTC)
+
+	cases := []struct {
+		name string
+		t    time.Time
+		want time.Time
+	}{
+		// East of UTC the local date moves on first. Until 00:00Z the UTC day
+		// is still the 3rd, whatever the local calendar says (#133).
+		{"east, local midnight", time.Date(2026, 9, 4, 0, 0, 0, 0, east), sep3},
+		{"east, one minute before UTC midnight", time.Date(2026, 9, 4, 3, 29, 0, 0, east), sep3},
+		{"east, at UTC midnight", time.Date(2026, 9, 4, 3, 30, 0, 0, east), sep4},
+		{"east, local noon", time.Date(2026, 9, 4, 12, 0, 0, 0, east), sep4},
+		// West of UTC the UTC date moves on first, while the local date lags.
+		{"west, one minute before UTC midnight", time.Date(2026, 9, 3, 19, 59, 0, 0, west), sep3},
+		{"west, at UTC midnight", time.Date(2026, 9, 3, 20, 0, 0, 0, west), sep4},
+		{"already UTC", time.Date(2026, 9, 4, 12, 0, 0, 0, time.UTC), sep4},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := startOfDay(tc.t)
+			if !got.Equal(tc.want) {
+				t.Fatalf("startOfDay(%s) = %s, want %s",
+					tc.t.Format(time.RFC3339), got.UTC().Format(time.RFC3339), tc.want.Format(time.RFC3339))
+			}
+		})
 	}
 }

@@ -1170,6 +1170,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
+                    "409": {
+                        "description": "Another active room holds the name",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Failed to reactivate",
                         "schema": {
@@ -1369,7 +1375,7 @@ const docTemplate = `{
         },
         "/admin/settings/send-test-email": {
             "post": {
-                "description": "Send a synchronous test email to verify SMTP configuration. Superadmin access required.",
+                "description": "Send a test email immediately (not queued) through the saved mail configuration — database overrides on config.yaml, the same transport transactional mail uses. Times out after 30s. Superadmin access required.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1400,7 +1406,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid request or SMTP error",
+                        "description": "Invalid request, mail not configured, or delivery error",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -1418,7 +1424,7 @@ const docTemplate = `{
                         }
                     },
                     "408": {
-                        "description": "SMTP connection timed out",
+                        "description": "Mail server did not respond within 30s",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -2873,7 +2879,7 @@ const docTemplate = `{
         },
         "/api/health": {
             "get": {
-                "description": "Get the health status of the service",
+                "description": "Get the health status of the service, plus the instance's display name and version. Needs no session.\nserverName resolves to the admin-set name, then server.domain, then \"Bedrud\"; it is omitted if settings cannot be read.",
                 "produces": [
                     "application/json"
                 ],
@@ -2883,7 +2889,7 @@ const docTemplate = `{
                 "summary": "Health check endpoint",
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "status, time, version, serverName",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -3987,7 +3993,7 @@ const docTemplate = `{
         },
         "/health": {
             "get": {
-                "description": "Get the health status of the service",
+                "description": "Get the health status of the service, plus the instance's display name and version. Needs no session.\nserverName resolves to the admin-set name, then server.domain, then \"Bedrud\"; it is omitted if settings cannot be read.",
                 "produces": [
                     "application/json"
                 ],
@@ -3997,7 +4003,7 @@ const docTemplate = `{
                 "summary": "Health check endpoint",
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "status, time, version, serverName",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -4030,6 +4036,15 @@ const docTemplate = `{
                         }
                     },
                     "400": {
+                        "description": "Invalid payload",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
                         "description": "Invalid signature",
                         "schema": {
                             "type": "object",
@@ -4270,6 +4285,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Invalid request or guest name required",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Registration or guest login disabled, room private, full, or guest banned",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }

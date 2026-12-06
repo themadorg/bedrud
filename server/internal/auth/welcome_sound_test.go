@@ -24,11 +24,11 @@ func readWelcomeSoundFixture(t *testing.T, name string) []byte {
 	return data
 }
 
-func setupWelcomeSoundService(t *testing.T) (*AuthService, string, string) {
+func setupWelcomeSoundService(t *testing.T) (svc *AuthService, userID, dir string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir = t.TempDir()
 	t.Cleanup(storage.SetWelcomeSoundDirForTest(dir))
-	svc, _ := setupAuthService(t)
+	svc, _ = setupAuthService(t)
 	user, err := svc.Register(testEmail, "password123", "Test User")
 	if err != nil {
 		t.Fatalf("register: %v", err)
