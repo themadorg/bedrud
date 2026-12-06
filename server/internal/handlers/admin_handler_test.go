@@ -1293,7 +1293,7 @@ func setupSendTestEmailApp(t *testing.T, result error) (*fiber.App, *capturedTes
 	return app, captured
 }
 
-func postSendTestEmail(t *testing.T, app *fiber.App, to string) (int, map[string]string) {
+func postSendTestEmail(t *testing.T, app *fiber.App, to string) (status int, decoded map[string]string) {
 	t.Helper()
 	body, _ := json.Marshal(map[string]string{"to": to})
 	req := httptest.NewRequest(http.MethodPost, "/admin/settings/send-test-email", bytes.NewReader(body))
@@ -1303,7 +1303,6 @@ func postSendTestEmail(t *testing.T, app *fiber.App, to string) (int, map[string
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	var decoded map[string]string
 	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil {
 		t.Fatal(err)
 	}

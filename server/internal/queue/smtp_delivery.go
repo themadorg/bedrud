@@ -46,7 +46,7 @@ type SMTPSettings struct {
 }
 
 // Configured reports whether a host and port are set, the minimum needed to connect.
-func (s SMTPSettings) Configured() bool {
+func (s *SMTPSettings) Configured() bool {
 	return s.Host != "" && s.Port != 0
 }
 

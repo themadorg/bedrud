@@ -26,6 +26,30 @@ type Config struct {
 	Email     EmailConfig     `yaml:"email"`
 	// Webxdc is experimental mini-apps in meetings (opt-in; requires domain).
 	Webxdc WebxdcConfig `yaml:"webxdc"`
+	// WelcomeSound holds the default limits for profile welcome sounds.
+	WelcomeSound WelcomeSoundConfig `yaml:"welcomeSound"`
+}
+
+// Built-in welcome sound limits, used when neither config.yaml nor the admin panel sets one.
+const (
+	DefaultWelcomeSoundMaxBytes           = 32 * 1024
+	DefaultWelcomeSoundMaxDurationSeconds = 7
+	DefaultWelcomeSoundMaxPeakDbfs        = -1.0
+	DefaultWelcomeSoundMaxLoudnessLufs    = -20.0
+)
+
+// WelcomeSoundConfig sets default upload limits for profile welcome sounds.
+// The feature switch itself lives in the admin panel (off by default).
+// A zero value means "use the built-in default".
+type WelcomeSoundConfig struct {
+	// MaxBytes is the largest accepted upload. Env: WELCOME_SOUND_MAX_BYTES
+	MaxBytes int `yaml:"maxBytes" env:"WELCOME_SOUND_MAX_BYTES"`
+	// MaxDurationSeconds is the longest accepted clip. Env: WELCOME_SOUND_MAX_DURATION_SECONDS
+	MaxDurationSeconds int `yaml:"maxDurationSeconds" env:"WELCOME_SOUND_MAX_DURATION_SECONDS"`
+	// MaxPeakDbfs rejects clips whose sample peak reaches this level. Env: WELCOME_SOUND_MAX_PEAK_DBFS
+	MaxPeakDbfs float64 `yaml:"maxPeakDbfs" env:"WELCOME_SOUND_MAX_PEAK_DBFS"`
+	// MaxLoudnessLufs rejects clips whose integrated loudness is above this level. Env: WELCOME_SOUND_MAX_LOUDNESS_LUFS
+	MaxLoudnessLufs float64 `yaml:"maxLoudnessLufs" env:"WELCOME_SOUND_MAX_LOUDNESS_LUFS"`
 }
 
 // WebxdcConfig controls experimental WebXDC mini-apps (default off).
@@ -699,6 +723,28 @@ func Load(configPath string) (*Config, error) {
 		if v := os.Getenv("CHAT_MESSAGE_TTL_HOURS"); v != "" {
 			if i, err := strconv.Atoi(v); err == nil {
 				config.Chat.MessageTTLHours = i
+			}
+		}
+
+		// Welcome sound limit environment variable overrides
+		if v := os.Getenv("WELCOME_SOUND_MAX_BYTES"); v != "" {
+			if i, err := strconv.Atoi(v); err == nil {
+				config.WelcomeSound.MaxBytes = i
+			}
+		}
+		if v := os.Getenv("WELCOME_SOUND_MAX_DURATION_SECONDS"); v != "" {
+			if i, err := strconv.Atoi(v); err == nil {
+				config.WelcomeSound.MaxDurationSeconds = i
+			}
+		}
+		if v := os.Getenv("WELCOME_SOUND_MAX_PEAK_DBFS"); v != "" {
+			if f, err := strconv.ParseFloat(v, 64); err == nil {
+				config.WelcomeSound.MaxPeakDbfs = f
+			}
+		}
+		if v := os.Getenv("WELCOME_SOUND_MAX_LOUDNESS_LUFS"); v != "" {
+			if f, err := strconv.ParseFloat(v, 64); err == nil {
+				config.WelcomeSound.MaxLoudnessLufs = f
 			}
 		}
 

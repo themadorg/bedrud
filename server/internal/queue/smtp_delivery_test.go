@@ -58,7 +58,7 @@ func TestSMTPSettingsFrom_FromNameFallsBackToInstanceName(t *testing.T) {
 }
 
 func TestSMTPSettingsFrom_NilIsNotConfigured(t *testing.T) {
-	if SMTPSettingsFrom(nil).Configured() {
+	if transport := SMTPSettingsFrom(nil); transport.Configured() {
 		t.Error("expected nil settings to be unconfigured")
 	}
 }

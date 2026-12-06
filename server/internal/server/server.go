@@ -314,10 +314,11 @@ func Run(configPath, version string) error {
 
 	api := app.Group("/api")
 
+	settingsRepo := repository.NewSettingsRepository(database.GetDB())
+	settingsRepo.SetConfig(cfg)
+
 	// Health & readiness
-	api.Get("/health", func(c *fiber.Ctx) error {
-		return c.JSON(fiber.Map{"status": "healthy", "time": time.Now().Unix()})
-	})
+	api.Get("/health", handlers.Health(settingsRepo, version))
 	api.Get("/ready", func(c *fiber.Ctx) error {
 		if sqlDB, err := database.GetDB().DB(); err != nil || sqlDB.Ping() != nil {
 			return c.Status(503).JSON(fiber.Map{"status": "not_ready", "error": "database unavailable"})
@@ -328,8 +329,6 @@ func Run(configPath, version string) error {
 	app.Get("/ready", func(c *fiber.Ctx) error { return c.Redirect("/api/ready") })
 
 	passkeyRepo := repository.NewPasskeyRepository(database.GetDB())
-	settingsRepo := repository.NewSettingsRepository(database.GetDB())
-	settingsRepo.SetConfig(cfg)
 	inviteTokenRepo := repository.NewInviteTokenRepository(database.GetDB())
 	prefsRepo := repository.NewUserPreferencesRepository(database.GetDB())
 	webhookRepo := repository.NewWebhookRepository(database.GetDB())
