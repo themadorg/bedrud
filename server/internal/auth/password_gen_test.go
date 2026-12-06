@@ -48,7 +48,7 @@ func TestGenerateRandomPassword_IsURLSafe(t *testing.T) {
 
 func TestGenerateRandomPassword_DoesNotRepeat(t *testing.T) {
 	seen := make(map[string]struct{}, 100)
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		got, err := GenerateRandomPassword(20)
 		if err != nil {
 			t.Fatal(err)

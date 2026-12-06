@@ -95,7 +95,7 @@ func setupAdminResetPasswordApp(t *testing.T) *resetPasswordFixture {
 }
 
 // reset posts a mode to the admin endpoint and returns the status with the decoded body.
-func (f *resetPasswordFixture) reset(t *testing.T, userID, mode string) (int, map[string]any) {
+func (f *resetPasswordFixture) reset(t *testing.T, userID, mode string) (status int, decoded map[string]any) {
 	t.Helper()
 	body, _ := json.Marshal(map[string]string{"mode": mode})
 	req := httptest.NewRequest(http.MethodPost, "/admin/users/"+userID+"/reset-password", bytes.NewReader(body))
@@ -278,5 +278,18 @@ func TestAdminResetPassword_RequiresSuperadmin(t *testing.T) {
 	}
 	if _, err := f.authSvc.Login("local@ex.com", resetFixturePassword); err != nil {
 		t.Fatalf("expected the password to be untouched: %v", err)
+	}
+}
+
+func TestAdminResetPassword_LinkNeedsABaseURL(t *testing.T) {
+	f := setupAdminResetPasswordApp(t)
+	config.Get().Server.Domain = "" // and no Auth.FrontendURL
+
+	status, out := f.reset(t, "reset-local", "link")
+	if status != fiber.StatusInternalServerError {
+		t.Fatalf("expected 500 without a base URL, got %d: %v", status, out)
+	}
+	if _, present := out["resetUrl"]; present {
+		t.Fatalf("must not hand out a relative reset link, got %v", out)
 	}
 }

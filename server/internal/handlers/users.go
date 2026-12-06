@@ -619,6 +619,8 @@ func (h *UsersHandler) AdminResetPassword(c *fiber.Ctx) error {
 
 // respondWithGeneratedPassword stores a fresh password and returns the plaintext once. The
 // plaintext is never persisted and never logged, so the response body is the only copy.
+//
+//nolint:goconst // JSON keys of the reset-password response
 func (h *UsersHandler) respondWithGeneratedPassword(c *fiber.Ctx, claims *auth.Claims, user *models.User) error {
 	password, err := auth.GenerateRandomPassword(generatedPasswordLength)
 	if err != nil {
@@ -657,6 +659,8 @@ func (h *UsersHandler) respondWithGeneratedPassword(c *fiber.Ctx, claims *auth.C
 // respondWithResetLink mints the reset token the forgot-password email carries and returns its
 // URL for the admin to pass on. The stored password is untouched, so the user keeps their
 // current sessions until they finish the flow themselves.
+//
+//nolint:goconst // JSON keys of the reset-password response
 func (h *UsersHandler) respondWithResetLink(c *fiber.Ctx, claims *auth.Claims, user *models.User) error {
 	cfg := config.Get()
 
@@ -669,6 +673,10 @@ func (h *UsersHandler) respondWithResetLink(c *fiber.Ctx, claims *auth.Claims, u
 	frontendURL := frontendBaseURL(cfg)
 	if frontendURL == "" && cfg.Server.Domain != "" {
 		frontendURL = fmt.Sprintf("https://%s", strings.TrimRight(cfg.Server.Domain, "/"))
+	}
+	if frontendURL == "" {
+		// A relative link is useless outside this browser tab, so refuse rather than hand one out.
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Set the frontend URL or server.domain to create reset links"})
 	}
 
 	log.Info().Str("adminID", claims.UserID).Str("targetUserID", user.ID).
