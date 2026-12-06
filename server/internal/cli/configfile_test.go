@@ -1,3 +1,4 @@
+//nolint:goconst // test argv literals read better inline
 package cli
 
 import (

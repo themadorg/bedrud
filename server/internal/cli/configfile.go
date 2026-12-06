@@ -14,6 +14,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// yamlMapTag is the YAML core-schema tag for a mapping node.
+const yamlMapTag = "!!map"
+
 // setConfigValue writes a single dotted key into the YAML file at path and
 // returns the canonical key it wrote.
 //
@@ -118,7 +121,7 @@ func resolveConfigKey(t reflect.Type, segments []string) (configKey, bool) {
 // fieldByYAMLName finds a struct field by its yaml tag name, ignoring case,
 // and returns the tag's canonical spelling.
 func fieldByYAMLName(t reflect.Type, name string) (reflect.StructField, string, bool) {
-	for i := 0; i < t.NumField(); i++ {
+	for i := range t.NumField() {
 		field := t.Field(i)
 		if field.PkgPath != "" {
 			continue
@@ -148,7 +151,7 @@ func scalarNodeFor(raw string, t reflect.Type) (*yaml.Node, error) {
 		// No static type: only bools are unambiguous enough to coerce.
 		switch strings.ToLower(raw) {
 		case "true", "false":
-			return boolNode(strings.ToLower(raw) == "true"), nil
+			return boolNode(strings.EqualFold(raw, "true")), nil
 		}
 		return stringNode(raw), nil
 	}
@@ -230,7 +233,7 @@ func needsQuoting(s string) bool {
 // empty or comment-only file.
 func documentRoot(doc *yaml.Node) (*yaml.Node, error) {
 	if doc.Kind == 0 || len(doc.Content) == 0 {
-		root := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		root := &yaml.Node{Kind: yaml.MappingNode, Tag: yamlMapTag}
 		doc.Kind = yaml.DocumentNode
 		doc.Content = []*yaml.Node{root}
 		return root, nil
@@ -238,7 +241,7 @@ func documentRoot(doc *yaml.Node) (*yaml.Node, error) {
 	root := doc.Content[0]
 	if root.Kind == yaml.ScalarNode && (root.Tag == "!!null" || root.Value == "") {
 		root.Kind = yaml.MappingNode
-		root.Tag = "!!map"
+		root.Tag = yamlMapTag
 		root.Value = ""
 		return root, nil
 	}
@@ -270,14 +273,14 @@ func childMapping(parent *yaml.Node, name string) (*yaml.Node, error) {
 		case value.Kind == yaml.ScalarNode && (value.Tag == "!!null" || value.Value == ""):
 			key.Value = name
 			value.Kind = yaml.MappingNode
-			value.Tag = "!!map"
+			value.Tag = yamlMapTag
 			value.Value = ""
 			return value, nil
 		default:
 			return nil, fmt.Errorf("holds a value, not a section")
 		}
 	}
-	child := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	child := &yaml.Node{Kind: yaml.MappingNode, Tag: yamlMapTag}
 	parent.Content = append(parent.Content,
 		&yaml.Node{Kind: yaml.ScalarNode, Value: name},
 		child,
