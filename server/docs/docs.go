@@ -1170,6 +1170,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
+                    "409": {
+                        "description": "Another active room holds the name",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Failed to reactivate",
                         "schema": {
@@ -1369,7 +1375,7 @@ const docTemplate = `{
         },
         "/admin/settings/send-test-email": {
             "post": {
-                "description": "Send a synchronous test email to verify SMTP configuration. Superadmin access required.",
+                "description": "Send a test email immediately (not queued) through the saved mail configuration — database overrides on config.yaml, the same transport transactional mail uses. Times out after 30s. Superadmin access required.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1400,7 +1406,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid request or SMTP error",
+                        "description": "Invalid request, mail not configured, or delivery error",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -1418,7 +1424,7 @@ const docTemplate = `{
                         }
                     },
                     "408": {
-                        "description": "SMTP connection timed out",
+                        "description": "Mail server did not respond within 30s",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -2412,6 +2418,59 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/users/{id}/welcome-sound": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Remove a user's welcome sound file and URL (requires superadmin access).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Clear a user's welcome sound",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Welcome sound cleared",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "User not found",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/webhooks": {
             "get": {
                 "description": "Get paginated list of webhook endpoints. Superadmin access required.",
@@ -3144,6 +3203,77 @@ const docTemplate = `{
                     "auth"
                 ],
                 "summary": "Remove profile avatar",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/auth.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/me/welcome-sound": {
+            "post": {
+                "description": "Upload a short MP3 that plays for the room when you join. Requires the feature to be enabled; limited to two changes per UTC day.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Upload welcome sound",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/auth.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/auth.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/auth.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/auth.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Remove your welcome sound. Always allowed and does not count against the daily limit.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Remove welcome sound",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -3906,6 +4036,15 @@ const docTemplate = `{
                         }
                     },
                     "400": {
+                        "description": "Invalid payload",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
                         "description": "Invalid signature",
                         "schema": {
                             "type": "object",
@@ -4146,6 +4285,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Invalid request or guest name required",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Registration or guest login disabled, room private, full, or guest banned",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -5030,7 +5175,7 @@ const docTemplate = `{
         },
         "/room/{roomId}/participant/{identity}/profile": {
             "get": {
-                "description": "Fetch a participant's display name and avatar. Caller and target must both be in the room.",
+                "description": "Fetch a participant's display name, avatar and welcome sound. Caller and target must both be in the room. welcomeSoundUrl is empty while welcome sounds are off.",
                 "produces": [
                     "application/json"
                 ],
@@ -5056,7 +5201,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "{id, name, avatarUrl}",
+                        "description": "{id, name, avatarUrl, welcomeSoundUrl}",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -6330,6 +6475,11 @@ const docTemplate = `{
                 "provider": {
                     "type": "string",
                     "example": "local"
+                },
+                "welcomeSoundUrl": {
+                    "description": "WelcomeSoundURL is only filled on the detail view, where an admin can clear it.",
+                    "type": "string",
+                    "example": "/uploads/welcome-sounds/123e4567-e89b-12d3-a456-426614174000.mp3?v=1"
                 }
             }
         },
@@ -6843,6 +6993,10 @@ const docTemplate = `{
                 "allowVideo": {
                     "type": "boolean"
                 },
+                "allowWelcomeSounds": {
+                    "description": "AllowWelcomeSounds lets the host turn profile welcome sounds off for this room.\nEmpty means allowed, so clients that do not know the field never switch it off.",
+                    "type": "boolean"
+                },
                 "e2ee": {
                     "type": "boolean"
                 },
@@ -7162,6 +7316,23 @@ const docTemplate = `{
                 },
                 "webxdcMaxUncompressedMB": {
                     "type": "integer"
+                },
+                "welcomeSoundEnabled": {
+                    "description": "Profile welcome sounds that play for the room when a user joins.\nOff by default. When disabled, uploads are rejected and clients play no clips.",
+                    "type": "boolean"
+                },
+                "welcomeSoundMaxBytes": {
+                    "description": "Welcome sound upload limits. 0 = use config.yaml, then the built-in defaults.",
+                    "type": "integer"
+                },
+                "welcomeSoundMaxDurationSeconds": {
+                    "type": "integer"
+                },
+                "welcomeSoundMaxLoudnessLufs": {
+                    "type": "number"
+                },
+                "welcomeSoundMaxPeakDbfs": {
+                    "type": "number"
                 }
             }
         },
@@ -7220,6 +7391,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "updatedAt": {
+                    "type": "string"
+                },
+                "welcomeSoundUrl": {
                     "type": "string"
                 }
             }

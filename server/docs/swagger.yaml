@@ -184,6 +184,11 @@ definitions:
       provider:
         example: local
         type: string
+      welcomeSoundUrl:
+        description: WelcomeSoundURL is only filled on the detail view, where an admin
+          can clear it.
+        example: /uploads/welcome-sounds/123e4567-e89b-12d3-a456-426614174000.mp3?v=1
+        type: string
     type: object
   handlers.UserListResponse:
     properties:
@@ -524,6 +529,11 @@ definitions:
         type: boolean
       allowVideo:
         type: boolean
+      allowWelcomeSounds:
+        description: |-
+          AllowWelcomeSounds lets the host turn profile welcome sounds off for this room.
+          Empty means allowed, so clients that do not know the field never switch it off.
+        type: boolean
       e2ee:
         type: boolean
       isPersistent:
@@ -757,6 +767,21 @@ definitions:
         type: integer
       webxdcMaxUncompressedMB:
         type: integer
+      welcomeSoundEnabled:
+        description: |-
+          Profile welcome sounds that play for the room when a user joins.
+          Off by default. When disabled, uploads are rejected and clients play no clips.
+        type: boolean
+      welcomeSoundMaxBytes:
+        description: Welcome sound upload limits. 0 = use config.yaml, then the built-in
+          defaults.
+        type: integer
+      welcomeSoundMaxDurationSeconds:
+        type: integer
+      welcomeSoundMaxLoudnessLufs:
+        type: number
+      welcomeSoundMaxPeakDbfs:
+        type: number
     type: object
   models.TLSStatus:
     properties:
@@ -795,6 +820,8 @@ definitions:
       provider:
         type: string
       updatedAt:
+        type: string
+      welcomeSoundUrl:
         type: string
     type: object
   utils.CertInfo:
@@ -1490,6 +1517,10 @@ paths:
           description: Room not found
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Another active room holds the name
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
         "500":
           description: Failed to reactivate
           schema:
@@ -1736,8 +1767,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Send a synchronous test email to verify SMTP configuration. Superadmin
-        access required.
+      description: Send a test email immediately (not queued) through the saved mail
+        configuration — database overrides on config.yaml, the same transport transactional
+        mail uses. Times out after 30s. Superadmin access required.
       parameters:
       - description: '{to: string} - recipient email'
         in: body
@@ -1754,7 +1786,7 @@ paths:
             additionalProperties: true
             type: object
         "400":
-          description: Invalid request or SMTP error
+          description: Invalid request, mail not configured, or delivery error
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "401":
@@ -1766,7 +1798,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "408":
-          description: SMTP connection timed out
+          description: Mail server did not respond within 30s
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "500":
@@ -2291,6 +2323,41 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       summary: Admin resend verification
+      tags:
+      - admin
+  /admin/users/{id}/welcome-sound:
+    delete:
+      description: Remove a user's welcome sound file and URL (requires superadmin
+        access).
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Welcome sound cleared
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: User not found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Clear a user's welcome sound
       tags:
       - admin
   /admin/users/bulk/ban:
@@ -2984,6 +3051,55 @@ paths:
       summary: Upload profile avatar
       tags:
       - auth
+  /auth/me/welcome-sound:
+    delete:
+      description: Remove your welcome sound. Always allowed and does not count against
+        the daily limit.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+      summary: Remove welcome sound
+      tags:
+      - auth
+    post:
+      consumes:
+      - multipart/form-data
+      description: Upload a short MP3 that plays for the room when you join. Requires
+        the feature to be enabled; limited to two changes per UTC day.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+      summary: Upload welcome sound
+      tags:
+      - auth
   /auth/passkey/login/begin:
     post:
       description: Start FIDO2/WebAuthn authentication ceremony.
@@ -3429,6 +3545,12 @@ paths:
               type: string
             type: object
         "400":
+          description: Invalid payload
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
           description: Invalid signature
           schema:
             additionalProperties:
@@ -3931,8 +4053,9 @@ paths:
       - rooms
   /room/{roomId}/participant/{identity}/profile:
     get:
-      description: Fetch a participant's display name and avatar. Caller and target
-        must both be in the room.
+      description: Fetch a participant's display name, avatar and welcome sound. Caller
+        and target must both be in the room. welcomeSoundUrl is empty while welcome
+        sounds are off.
       parameters:
       - description: Room ID
         in: path
@@ -3948,7 +4071,7 @@ paths:
       - application/json
       responses:
         "200":
-          description: '{id, name, avatarUrl}'
+          description: '{id, name, avatarUrl, welcomeSoundUrl}'
           schema:
             additionalProperties: true
             type: object
@@ -4430,6 +4553,11 @@ paths:
             type: object
         "400":
           description: Invalid request or guest name required
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Registration or guest login disabled, room private, full, or
+            guest banned
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "404":
