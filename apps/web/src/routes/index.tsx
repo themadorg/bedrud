@@ -6,7 +6,7 @@ import { useAuthStore } from '#/lib/auth.store'
 import { formatJoinRoomError } from '#/lib/errors'
 import { isGuestToken } from '#/lib/jwt-user'
 import { type RecentRoom, useRecentRoomsStore } from '#/lib/recent-rooms.store'
-import { getPublicSettings } from '#/lib/use-public-settings'
+import { getPublicSettings, isGuestJoinBlocked } from '#/lib/use-public-settings'
 import type { User } from '#/lib/user.store'
 import { isGuestUser, useUserStore } from '#/lib/user.store'
 import { cn } from '#/lib/utils'
@@ -380,7 +380,7 @@ function HomePage() {
     getPublicSettings()
       .then((s) => {
         if (cancelled) return
-        setGuestJoinBlocked(!s.registrationEnabled || s.tokenRegistrationOnly || !s.guestLoginEnabled)
+        setGuestJoinBlocked(isGuestJoinBlocked(s))
       })
       .catch(() => {
         if (!cancelled) setGuestJoinBlocked(false)
@@ -392,7 +392,7 @@ function HomePage() {
 
   const showRecent = guest && recentRooms.length > 0
   // Signed-in visitors always keep the form; anonymous ones only get it on
-  // instances that still accept guests (open registration + guest login on).
+  // instances that still accept guests (open or invite-only registration, guest login on).
   const showJoin = Boolean(tokens) || guestJoinBlocked === false
 
   return (
