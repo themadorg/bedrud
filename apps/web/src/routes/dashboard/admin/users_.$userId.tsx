@@ -8,6 +8,7 @@ import {
   Clock,
   Globe,
   Hash,
+  Loader2,
   Lock,
   LogOut,
   Mail,
@@ -23,6 +24,7 @@ import type { CSSProperties } from 'react'
 import { useEffect, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
 import { toast } from 'sonner'
+import { AdminUserWelcomeSound } from '#/components/admin/AdminUserWelcomeSound'
 import { AlertConfirmDialog } from '#/components/admin/AlertConfirmDialog'
 import { ProviderBadge } from '#/components/admin/ProviderBadge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '#/components/ui/select'
@@ -80,6 +82,7 @@ interface UserDetail {
   isActive: boolean
   accesses: string[] | null
   createdAt: string
+  welcomeSoundUrl?: string
 }
 
 interface Room {
@@ -166,7 +169,6 @@ function UserDetailPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [confirmEmail, setConfirmEmail] = useState('')
   const [forceLogoutDialogOpen, setForceLogoutDialogOpen] = useState(false)
-  const [deactivateDialogOpen, setDeactivateDialogOpen] = useState(false)
 
   useEffect(() => {
     if (!deleteDialogOpen && !forceLogoutDialogOpen) return
@@ -205,11 +207,13 @@ function UserDetailPage() {
       ),
   })
 
+  const [banDialogOpen, setBanDialogOpen] = useState(false)
+
   const toggleStatus = useMutation({
     mutationFn: (active: boolean) => api.put(`/api/admin/users/${userId}/status`, { active }),
     onSuccess: () => {
-      setDeactivateDialogOpen(false)
-      queryClient.invalidateQueries({ queryKey: ['admin', 'user', userId] })
+      setBanDialogOpen(false)
+      return queryClient.invalidateQueries({ queryKey: ['admin', 'user', userId] })
     },
     onError: (err) => toast.error(getErrorMessage(err, 'Failed to update user status')),
   })
@@ -325,12 +329,12 @@ function UserDetailPage() {
                 <div className="flex items-center gap-2 pb-1">
                   {!isReadOnly ? (
                     <>
+                      {/* The dropdown keeps showing the saved role; picking another one asks in a popup. */}
                       <Select
-                        value={pendingRole ?? currentRole}
-                        onValueChange={(role) => setPendingRole(role)}
-                        disabled={changeRole.isPending}
+                        value={currentRole}
+                        onValueChange={(role) => role !== currentRole && setPendingRole(role)}
                       >
-                        <SelectTrigger className="h-8 w-[130px] text-xs">
+                        <SelectTrigger className="h-9 w-[130px] text-xs">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -341,31 +345,6 @@ function UserDetailPage() {
                           ))}
                         </SelectContent>
                       </Select>
-                      {pendingRole && (
-                        <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() =>
-                              changeRole.mutate(ROLE_ACCESS_MAP[pendingRole as keyof typeof ROLE_ACCESS_MAP])
-                            }
-                            disabled={changeRole.isPending}
-                            className="h-7 px-2 text-[11px]"
-                          >
-                            {changeRole.isPending ? 'Saving…' : 'Confirm'}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setPendingRole(null)}
-                            disabled={changeRole.isPending}
-                            className="h-7 px-2 text-[11px]"
-                          >
-                            ×
-                          </Button>
-                        </div>
-                      )}
                     </>
                   ) : (
                     <span
@@ -380,27 +359,20 @@ function UserDetailPage() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      // Deactivating locks the person out, so it asks first; re-activating only
-                      // restores access and stays a single tap.
-                      onClick={() => (user.isActive ? setDeactivateDialogOpen(true) : toggleStatus.mutate(true))}
+                      onClick={() => (user.isActive ? setBanDialogOpen(true) : toggleStatus.mutate(true))}
                       disabled={toggleStatus.isPending}
-                      className={cn(
-                        user.isActive
-                          ? 'border-transparent bg-accent-container text-accent-container-foreground hover:bg-accent-container/80 hover:text-accent-container-foreground'
-                          : 'border-warning/30 bg-warning/10 text-warning hover:bg-warning/15 hover:text-warning',
-                      )}
+                      // Ban and Unban share one width so swapping the label never moves the row.
+                      className="w-24 disabled:opacity-100"
                     >
-                      {user.isActive ? (
-                        <>
-                          <UserCheck className="h-3.5 w-3.5" />
-                          Active
-                        </>
+                      {/* The banned badge below shows the state, so the button names its action. */}
+                      {toggleStatus.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : user.isActive ? (
+                        <UserX className="h-3.5 w-3.5" />
                       ) : (
-                        <>
-                          <UserX className="h-3.5 w-3.5" />
-                          Banned
-                        </>
+                        <UserCheck className="h-3.5 w-3.5" />
                       )}
+                      {user.isActive ? 'Ban' : 'Unban'}
                     </Button>
                   )}
                   {!isReadOnly && currentUser?.id !== user.id && (
@@ -423,7 +395,7 @@ function UserDetailPage() {
                           setConfirmEmail('')
                           setDeleteDialogOpen(true)
                         }}
-                        className="border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive"
+                        className="border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
                         aria-label="Delete user"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -492,6 +464,8 @@ function UserDetailPage() {
               </div>
             </div>
           </div>
+
+          <AdminUserWelcomeSound userId={user.id} welcomeSoundUrl={user.welcomeSoundUrl} readOnly={isReadOnly} />
 
           {/* ── Stats row ──────────────────────────────────── */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -827,6 +801,29 @@ function UserDetailPage() {
         </Link>
       </p>
 
+      {/* Role change confirmation dialog */}
+      <AlertConfirmDialog
+        open={pendingRole !== null}
+        onOpenChange={(open) => !open && !changeRole.isPending && setPendingRole(null)}
+        title={`Change role to ${ROLE_OPTIONS.find(({ value }) => value === pendingRole)?.label ?? pendingRole}?`}
+        description={`${user?.name || user?.email} gets the permissions of the new role right away.`}
+        confirmLabel="Change role"
+        onConfirm={() => changeRole.mutate(ROLE_ACCESS_MAP[pendingRole as keyof typeof ROLE_ACCESS_MAP])}
+        variant="secondary"
+        isLoading={changeRole.isPending}
+      />
+
+      {/* Ban confirmation dialog; unbanning restores access, so it needs no confirmation. */}
+      <AlertConfirmDialog
+        open={banDialogOpen}
+        onOpenChange={(open) => !open && !toggleStatus.isPending && setBanDialogOpen(false)}
+        title={`Ban ${user?.name || user?.email}?`}
+        description="This will log them out immediately and prevent future sign-ins."
+        confirmLabel="Ban"
+        onConfirm={() => toggleStatus.mutate(false)}
+        isLoading={toggleStatus.isPending}
+      />
+
       {/* Force logout confirmation dialog */}
       <Dialog open={forceLogoutDialogOpen} onOpenChange={(open) => !open && setForceLogoutDialogOpen(false)}>
         <DialogContent>
@@ -915,16 +912,6 @@ function UserDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      <AlertConfirmDialog
-        open={deactivateDialogOpen}
-        onOpenChange={setDeactivateDialogOpen}
-        title={`Ban ${user?.name || user?.email || 'this user'}?`}
-        description="They are signed out and cannot sign in until re-activated."
-        confirmLabel="Ban"
-        onConfirm={() => toggleStatus.mutate(false)}
-        isLoading={toggleStatus.isPending}
-      />
     </div>
   )
 }
