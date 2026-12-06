@@ -206,9 +206,9 @@ func TestDecodeWelcomeSoundHostileInput(t *testing.T) {
 	t.Run("should turn decoder panics on corrupted frames into an unsupported error", func(t *testing.T) {
 		// Deterministic byte flips; go-mp3 panics on a small share of these.
 		seed := uint32(1)
-		for i := 0; i < 3000; i++ {
+		for i := range 3000 {
 			data := append([]byte(nil), valid...)
-			for j := 0; j < 8; j++ {
+			for range 8 {
 				seed = seed*1664525 + 1013904223
 				data[16+int(seed%uint32(len(data)-16))] ^= byte(seed >> 24)
 			}
