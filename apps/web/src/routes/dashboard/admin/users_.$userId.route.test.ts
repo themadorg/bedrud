@@ -110,3 +110,21 @@ describe('the admin user detail header actions', () => {
     expect(headerRowSource).toMatch(/<SelectTrigger className="[^"]*\bh-9\b/)
   })
 })
+
+describe('the admin user detail route', () => {
+  // Status colours were hard-coded hex, and a banned user wore the error red although nothing had
+  // failed (Android #219).
+  it('should carry no hard-coded hex colour', () => {
+    expect(userDetailRouteSource).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+  })
+
+  // One tap on the status button banned the user (Android #220).
+  it('should ask before deactivating a user', () => {
+    expect(userDetailRouteSource).not.toMatch(/onClick=\{\(\) => toggleStatus\.mutate\(!user\.isActive\)\}/)
+    expect(userDetailRouteSource).toContain('<AlertConfirmDialog')
+  })
+
+  it('should re-activate a user without asking', () => {
+    expect(userDetailRouteSource).toMatch(/toggleStatus\.mutate\(true\)/)
+  })
+})
