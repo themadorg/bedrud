@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
-import { getPublicSettings } from '#/lib/use-public-settings'
+import { api } from '#/lib/api'
 import { cn } from '@/lib/utils'
 
 /**
- * The build version this instance reports through `/api/auth/settings`, which every signed-in
- * user may read — the admin overview is the only other place that carries it, and that endpoint
- * is superadmin-only.
+ * The build version this instance reports on its health probe (`/api/health`), which needs no
+ * session.
  *
  * Null until the request settles, and null again if it fails: the version is a label, so a
  * failed fetch renders nothing instead of an error.
@@ -15,9 +14,10 @@ export function useAppVersion(): string | null {
 
   useEffect(() => {
     let cancelled = false
-    void getPublicSettings()
-      .then((settings) => {
-        if (!cancelled) setVersion(settings.version ?? null)
+    void api
+      .get<{ version?: string }>('/api/health')
+      .then((health) => {
+        if (!cancelled) setVersion(health.version || null)
       })
       .catch(() => {
         /* label only — nothing to report */

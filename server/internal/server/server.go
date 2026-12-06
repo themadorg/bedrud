@@ -202,8 +202,6 @@ func Run(configPath, version string) error {
 	auth.SetAccessTokenBlockStore(userRepo)
 	// TODO oncoming feature: recordingStore, scheduler recording cleanup
 	// recordingStore := storage.NewRecordingStore(&cfg.Recording, &cfg.Chat.Uploads.S3)
-	scheduler.Initialize(database.GetDB(), roomRepo, userRepo, recordingRepo, &cfg.LiveKit, &cfg.Server, nil, nil)
-	defer scheduler.Stop()
 	auth.Init(cfg)
 
 	// Load deactivated users into in-memory ban set for fast middleware checks
@@ -316,10 +314,11 @@ func Run(configPath, version string) error {
 
 	api := app.Group("/api")
 
+	settingsRepo := repository.NewSettingsRepository(database.GetDB())
+	settingsRepo.SetConfig(cfg)
+
 	// Health & readiness
-	api.Get("/health", func(c *fiber.Ctx) error {
-		return c.JSON(fiber.Map{"status": "healthy", "time": time.Now().Unix()})
-	})
+	api.Get("/health", handlers.Health(settingsRepo, version))
 	api.Get("/ready", func(c *fiber.Ctx) error {
 		if sqlDB, err := database.GetDB().DB(); err != nil || sqlDB.Ping() != nil {
 			return c.Status(503).JSON(fiber.Map{"status": "not_ready", "error": "database unavailable"})
@@ -330,8 +329,6 @@ func Run(configPath, version string) error {
 	app.Get("/ready", func(c *fiber.Ctx) error { return c.Redirect("/api/ready") })
 
 	passkeyRepo := repository.NewPasskeyRepository(database.GetDB())
-	settingsRepo := repository.NewSettingsRepository(database.GetDB())
-	settingsRepo.SetConfig(cfg)
 	inviteTokenRepo := repository.NewInviteTokenRepository(database.GetDB())
 	prefsRepo := repository.NewUserPreferencesRepository(database.GetDB())
 	webhookRepo := repository.NewWebhookRepository(database.GetDB())
@@ -354,6 +351,8 @@ func Run(configPath, version string) error {
 	uploadStore := storage.NewChatUploadStore(&cfg.Chat.Uploads)
 	recordingStore := storage.NewRecordingStore(&cfg.Recording, &cfg.Chat.Uploads.S3)
 	uploadTracker := storage.NewChatUploadTracker(database.GetDB(), uploadDir, s3Deleter)
+	scheduler.Initialize(database.GetDB(), roomRepo, userRepo, recordingRepo, &cfg.LiveKit, &cfg.Server, nil, nil, settingsRepo, uploadTracker)
+	defer scheduler.Stop()
 	lkClient := lkutil.NewClient(&cfg.LiveKit)
 	// TODO oncoming feature: egress client, recording service, recording HTTP routes
 	// egressClient, err := lkutil.NewEgressClient(&cfg.LiveKit)
@@ -380,14 +379,14 @@ func Run(configPath, version string) error {
 		queueConcurrency = 1
 	}
 	queueWorker := queue.NewWorker(database.GetDB(), map[string]queue.Handler{
-		"user_delete":        queue.NewUserDeleteHandler(cleanupSvc, userRepo, passkeyRepo, prefsRepo, roomRepo),
-		"room_delete":        queue.NewRoomDeleteHandler(cleanupSvc, roomRepo),
-		"room_suspend":       queue.NewRoomSuspendHandler(cleanupSvc, roomRepo),
-		"chat_upload_s3":     queue.NewChatUploadS3Handler(uploadStore, uploadTracker),
-		"send_email":         queue.NewSendEmailHandler(&cfg.Email),
-		"dispatch_webhook":   queue.NewDispatchWebhookHandler(),
-		"process_recording":  queue.NewProcessRecordingHandler(recordingRepo, webhookRepo, cfg.LiveKit.Host, cfg.LiveKit.InternalHost, cfg.LiveKit.APIKey, cfg.LiveKit.APISecret, recordingStore),
-		"recording_delete":   queue.NewRecordingDeleteHandler(recordingRepo),
+		"user_delete":       queue.NewUserDeleteHandler(cleanupSvc, userRepo, passkeyRepo, prefsRepo, roomRepo),
+		"room_delete":       queue.NewRoomDeleteHandler(cleanupSvc, roomRepo),
+		"room_suspend":      queue.NewRoomSuspendHandler(cleanupSvc, roomRepo),
+		"chat_upload_s3":    queue.NewChatUploadS3Handler(uploadStore, uploadTracker),
+		"send_email":        queue.NewSendEmailHandler(&cfg.Email, settingsRepo),
+		"dispatch_webhook":  queue.NewDispatchWebhookHandler(),
+		"process_recording": queue.NewProcessRecordingHandler(recordingRepo, webhookRepo, cfg.LiveKit.Host, cfg.LiveKit.InternalHost, cfg.LiveKit.APIKey, cfg.LiveKit.APISecret, recordingStore),
+		"recording_delete":  queue.NewRecordingDeleteHandler(recordingRepo),
 	}, queue.WorkerOptions{
 		Interval:    time.Duration(cfg.Queue.PollInterval.Int64()) * time.Millisecond,
 		Concurrency: queueConcurrency,
@@ -421,6 +420,8 @@ func Run(configPath, version string) error {
 	api.Put("/auth/me", middleware.Protected(), middleware.RequireBearerForMutations(), middleware.RequireEmailVerified(cfg, userRepo), authHandler.UpdateProfile)
 	api.Post("/auth/me/avatar", middleware.Protected(), middleware.RequireBearerForMutations(), middleware.RequireEmailVerified(cfg, userRepo), authHandler.UploadAvatar)
 	api.Delete("/auth/me/avatar", middleware.Protected(), middleware.RequireBearerForMutations(), middleware.RequireEmailVerified(cfg, userRepo), authHandler.DeleteAvatar)
+	api.Post("/auth/me/welcome-sound", middleware.Protected(), middleware.RequireBearerForMutations(), middleware.RequireEmailVerified(cfg, userRepo), middleware.APIRateLimiter(cfg.RateLimit), authHandler.UploadWelcomeSound)
+	api.Delete("/auth/me/welcome-sound", middleware.Protected(), middleware.RequireBearerForMutations(), middleware.RequireEmailVerified(cfg, userRepo), authHandler.DeleteWelcomeSound)
 	api.Put("/auth/password", middleware.Protected(), middleware.RequireBearerForMutations(), middleware.RequireEmailVerified(cfg, userRepo), authHandler.ChangePassword)
 	api.Post("/auth/verify", authHandler.VerifyEmail)
 	api.Get("/auth/verify/status", middleware.Protected(), authHandler.CheckVerificationStatus)
@@ -473,7 +474,6 @@ func Run(configPath, version string) error {
 	api.Put("/room/:roomId/settings", append(requireAuthMut, middleware.RejectGuest(), roomHandler.UpdateSettings)...)
 	api.Delete("/room/:roomId", append(requireAuthMut, middleware.RejectGuest(), roomHandler.DeleteRoom)...)
 	api.Post("/room/:roomId/chat/upload", append(requireAuthMut, middleware.APIRateLimiter(cfg.RateLimit), roomHandler.UploadChatImage)...)
-
 
 	// TODO oncoming feature: recording routes
 	// api.Post("/rooms/:id/recording/start", ...)
@@ -545,11 +545,27 @@ func Run(configPath, version string) error {
 		return c.SendFile(resolved)
 	})
 
+	welcomeSoundDir := storage.WelcomeSoundDir()
+	if err := os.MkdirAll(welcomeSoundDir, 0o755); err != nil {
+		log.Warn().Err(err).Str("dir", welcomeSoundDir).Msg("Could not create welcome sound upload dir")
+	}
+	app.Get("/uploads/welcome-sounds/*", func(c *fiber.Ctx) error {
+		path := c.Params("*")
+		if path == "" {
+			return c.Status(400).JSON(fiber.Map{"error": "Missing file path"})
+		}
+		resolved, err := storage.ResolveWelcomeSoundFile(path)
+		if err != nil {
+			return c.Status(400).JSON(fiber.Map{"error": "Invalid path"})
+		}
+		return c.SendFile(resolved)
+	})
+
 	// TODO oncoming feature: recording static file serving
 
 	// Admin routes
 	usersHandler := handlers.NewUsersHandler(userRepo, roomRepo, passkeyRepo, prefsRepo, cleanupSvc, verifEventRepo)
-	adminHandler := handlers.NewAdminHandler(settingsRepo, inviteTokenRepo, webhookRepo, recordingRepo, version)
+	adminHandler := handlers.NewAdminHandler(settingsRepo, inviteTokenRepo, webhookRepo, recordingRepo)
 	certHandler := handlers.NewCertHandler(cfg)
 	overviewHandler := handlers.NewAdminOverviewHandler(roomRepo, userRepo, settingsRepo, &cfg.LiveKit, lkClient, database.GetDB(), time.Now(), version)
 	adminGroup := api.Group("/admin",
@@ -580,6 +596,7 @@ func Run(configPath, version string) error {
 	adminGroup.Post("/users/:id/verify/resend", usersHandler.AdminResendVerification)
 	adminGroup.Get("/users/:id/sessions", usersHandler.ListUserSessions)
 	adminGroup.Delete("/users/:id", usersHandler.DeleteUser)
+	adminGroup.Delete("/users/:id/welcome-sound", usersHandler.ClearUserWelcomeSound)
 	adminGroup.Get("/rooms/:roomId/participants", roomHandler.AdminGetRoomParticipants)
 	adminGroup.Post("/rooms/:roomId/participants/:identity/kick", roomHandler.AdminKickParticipant)
 	adminGroup.Post("/rooms/:roomId/participants/:identity/mute", roomHandler.AdminMuteParticipant)
@@ -776,8 +793,14 @@ func serveListeners(app *fiber.App, cfg *config.Config) error {
 		port = "8080"
 	}
 	addr := cfg.Server.ListenAddr(port)
+	// Listens on "tcp" rather than app.Listen, whose default network is tcp4, so
+	// ":port" accepts both IPv4 and IPv6 like the TLS paths above.
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("HTTP listener failed on %s: %w", addr, utils.BindError(addr, err))
+	}
 	log.Info().Msgf("➜ Bedrud is running on HTTP %s (bound %s)", utils.DisplayAddr(cfg.Server.Host, port), addr)
-	if err := app.Listen(addr); err != nil {
+	if err := app.Listener(ln); err != nil {
 		return fmt.Errorf("HTTP listener failed on %s: %w", addr, utils.BindError(addr, err))
 	}
 	return nil

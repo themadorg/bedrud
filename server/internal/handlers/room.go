@@ -172,20 +172,23 @@ func (h *RoomHandler) clientLiveKitHost(c *fiber.Ctx) string {
 }
 
 type AdminUpdateRoomSettingsInput struct {
-	AllowChat       *bool `json:"allowChat"`
-	AllowVideo      *bool `json:"allowVideo"`
-	AllowAudio      *bool `json:"allowAudio"`
-	RequireApproval *bool `json:"requireApproval"`
-	E2EE            *bool `json:"e2ee"`
-	IsPersistent    *bool `json:"isPersistent"`
+	AllowChat          *bool `json:"allowChat"`
+	AllowVideo         *bool `json:"allowVideo"`
+	AllowAudio         *bool `json:"allowAudio"`
+	RequireApproval    *bool `json:"requireApproval"`
+	E2EE               *bool `json:"e2ee"`
+	IsPersistent       *bool `json:"isPersistent"`
+	AllowWelcomeSounds *bool `json:"allowWelcomeSounds"`
 }
 
 type CreateRoomRequest struct {
-	Name            string              `json:"name"`
-	MaxParticipants int                 `json:"maxParticipants"`
-	IsPublic        bool                `json:"isPublic"`
-	Mode            string              `json:"mode"`
-	Settings        models.RoomSettings `json:"settings"`
+	Name            string `json:"name"`
+	MaxParticipants int    `json:"maxParticipants"`
+	// IsPublic is a pointer so that an omitted field stays distinguishable from an
+	// explicit false: rooms default to public, and only an explicit false makes one private.
+	IsPublic *bool               `json:"isPublic"`
+	Mode     string              `json:"mode"`
+	Settings models.RoomSettings `json:"settings"`
 }
 
 type JoinRoomRequest struct {
@@ -244,6 +247,15 @@ func NewRoomHandlerWithSecrets(
 		guestIDSecret: guestIDSecret,
 		secureCookies: secureCookies,
 	}
+}
+
+// welcomeSoundsEnabled reports the admin switch; without settings the feature stays off.
+func (h *RoomHandler) welcomeSoundsEnabled() bool {
+	if h.settingsRepo == nil {
+		return false
+	}
+	s, err := h.settingsRepo.GetEffectiveSettings()
+	return err == nil && s.WelcomeSoundEnabled
 }
 
 func (h *RoomHandler) maxParticipantsLimit() int {
@@ -310,6 +322,12 @@ func (h *RoomHandler) CreateRoom(c *fiber.Ctx) error {
 
 	// Default room settings: recordings enabled, other settings from request or zero
 	req.Settings.RecordingsAllowed = true
+
+	// Rooms are public unless the caller asks for a private one.
+	isPublic := true
+	if req.IsPublic != nil {
+		isPublic = *req.IsPublic
+	}
 
 	// Normalize: trim whitespace, lowercase
 	req.Name = strings.TrimSpace(strings.ToLower(req.Name))
@@ -385,7 +403,7 @@ func (h *RoomHandler) CreateRoom(c *fiber.Ctx) error {
 		log.Error().Err(err).Str("room", req.Name).Msg("LiveKit CreateRoom failed")
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to create media room"})
 	}
-	room, err := h.roomRepo.CreateRoom(claims.UserID, req.Name, req.IsPublic, req.Mode, req.MaxParticipants, &req.Settings)
+	room, err := h.roomRepo.CreateRoom(claims.UserID, req.Name, isPublic, req.Mode, req.MaxParticipants, &req.Settings)
 	if err != nil {
 		// Clean up orphaned LiveKit room on DB failure
 		if _, delErr := h.client.DeleteRoom(ctx, &livekit.DeleteRoomRequest{Room: req.Name}); delErr != nil {
@@ -410,6 +428,15 @@ func (h *RoomHandler) CreateRoom(c *fiber.Ctx) error {
 		"isPublic": room.IsPublic, "maxParticipants": room.MaxParticipants, "settings": room.Settings,
 		settingLiveKitHost: h.clientLiveKitHost(c), "mode": room.Mode,
 	})
+}
+
+// ensureLiveKitRoom creates the room on LiveKit before a join token is issued.
+// A LiveKit with room.auto_create: false, or one that restarted and forgot its
+// rooms, otherwise rejects the join. CreateRoom is idempotent on LiveKit.
+func (h *RoomHandler) ensureLiveKitRoom(ctx context.Context, room *models.Room) error {
+	ctx = h.withAuth(ctx, &lkauth.VideoGrant{RoomCreate: true})
+	_, err := h.client.CreateRoom(ctx, &livekit.CreateRoomRequest{Name: room.Name, MaxParticipants: uint32(room.MaxParticipants)})
+	return err
 }
 
 // JoinRoom allows an authenticated user to join an existing room.
@@ -453,6 +480,7 @@ func (h *RoomHandler) JoinRoom(c *fiber.Ctx) error {
 				"status":   "archived_owned",
 				"name":     room.Name,
 				"mode":     room.Mode,
+				"isPublic": room.IsPublic,
 				"settings": room.Settings,
 			})
 		}
@@ -472,6 +500,12 @@ func (h *RoomHandler) JoinRoom(c *fiber.Ctx) error {
 			}
 			return c.Status(403).JSON(fiber.Map{"error": "This room is private"})
 		}
+	}
+
+	// Before enrollment, so a LiveKit failure leaves no participant row behind.
+	if err := h.ensureLiveKitRoom(c.Context(), room); err != nil {
+		log.Error().Err(err).Str("room", room.Name).Msg("LiveKit CreateRoom on join failed")
+		return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{"error": "Media server unavailable"})
 	}
 
 	// Enforce participant limit (atomic capacity check inside transaction)
@@ -593,6 +627,7 @@ type RefreshLiveKitTokenRequest struct {
 // @Param request body GuestJoinRoomRequest true "Guest name and room name"
 // @Success 200 {object} map[string]interface{} "{id, name, token, adminId, livekitHost}"
 // @Failure 400 {object} ErrorResponse "Invalid request or guest name required"
+// @Failure 403 {object} ErrorResponse "Registration or guest login disabled, room private, full, or guest banned"
 // @Failure 404 {object} ErrorResponse "Room not found"
 // @Failure 500 {object} ErrorResponse "Failed to join room"
 // @Router /room/guest-join [post]
@@ -620,13 +655,20 @@ func (h *RoomHandler) GuestJoinRoom(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Guest name too long (max 50 characters)"})
 	}
 
-	// Check guest login settings
+	// Check registration settings (mirrors AuthHandler.GuestLogin)
 	if h.settingsRepo != nil {
 		settings, _ := h.settingsRepo.GetSettings()
-		if settings != nil && !settings.GuestLoginEnabled {
-			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
-				"error": "Guest login is currently disabled",
-			})
+		if settings != nil {
+			if !settings.RegistrationEnabled {
+				return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+					"error": "Registration is currently disabled",
+				})
+			}
+			if !settings.GuestLoginEnabled {
+				return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+					"error": "Guest login is currently disabled",
+				})
+			}
 		}
 	}
 
@@ -662,6 +704,12 @@ func (h *RoomHandler) GuestJoinRoom(c *fiber.Ctx) error {
 	// Enforce ban for returning guests before capacity enrollment.
 	if banned, bErr := h.roomRepo.IsParticipantBanned(room.ID, guestID); bErr == nil && banned {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "you are banned from this room"})
+	}
+
+	// Before enrollment, so a LiveKit failure leaves no participant row behind.
+	if err := h.ensureLiveKitRoom(c.Context(), room); err != nil {
+		log.Error().Err(err).Str("room", room.Name).Msg("LiveKit CreateRoom on guest join failed")
+		return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{"error": "Media server unavailable"})
 	}
 
 	// Atomic capacity check + participant tracking — fail closed (no LiveKit token on error).
@@ -1517,15 +1565,16 @@ func (h *RoomHandler) livekitParticipant(ctx context.Context, roomName, identity
 // GET /api/room/:roomId/participant/:identity/profile
 //
 // @Summary Get meeting participant profile
-// @Description Fetch a participant's display name and avatar. Caller and target must both be in the room.
+// @Description Fetch a participant's display name, avatar and welcome sound. Caller and target must both be in the room. welcomeSoundUrl is empty while welcome sounds are off.
 // @Tags rooms
 // @Produce json
 // @Param roomId path string true "Room ID"
 // @Param identity path string true "Participant identity"
-// @Success 200 {object} map[string]interface{} "{id, name, avatarUrl}"
+// @Success 200 {object} map[string]interface{} "{id, name, avatarUrl, welcomeSoundUrl}"
 // @Failure 403 {object} ErrorResponse "Not in meeting"
 // @Failure 404 {object} ErrorResponse "Participant not found"
 // @Router /room/{roomId}/participant/{identity}/profile [get]
+//nolint:goconst // repeated JSON keys of one response shape
 func (h *RoomHandler) GetParticipantProfile(c *fiber.Ctx) error {
 	roomID, identity := c.Params("roomId"), c.Params("identity")
 	claims := c.Locals("user").(*auth.Claims)
@@ -1549,9 +1598,10 @@ func (h *RoomHandler) GetParticipantProfile(c *fiber.Ctx) error {
 			name = identity
 		}
 		return c.JSON(fiber.Map{
-			"id":        identity,
-			"name":      name,
-			"avatarUrl": "",
+			"id":              identity,
+			"name":            name,
+			"avatarUrl":       "",
+			"welcomeSoundUrl": "",
 		})
 	}
 
@@ -1562,9 +1612,10 @@ func (h *RoomHandler) GetParticipantProfile(c *fiber.Ctx) error {
 			name = identity
 		}
 		return c.JSON(fiber.Map{
-			"id":        identity,
-			"name":      name,
-			"avatarUrl": "",
+			"id":              identity,
+			"name":            name,
+			"avatarUrl":       "",
+			"welcomeSoundUrl": "",
 		})
 	}
 
@@ -1576,10 +1627,17 @@ func (h *RoomHandler) GetParticipantProfile(c *fiber.Ctx) error {
 		name = identity
 	}
 
+	// The server decides who hears a clip, so the admin and room switches hold even against stale clients.
+	welcomeSoundURL := ""
+	if h.welcomeSoundsEnabled() && room.Settings.WelcomeSoundsAllowed() {
+		welcomeSoundURL = u.WelcomeSoundURL
+	}
+
 	return c.JSON(fiber.Map{
-		"id":        identity,
-		"name":      name,
-		"avatarUrl": u.AvatarURL,
+		"id":              identity,
+		"name":            name,
+		"avatarUrl":       u.AvatarURL,
+		"welcomeSoundUrl": welcomeSoundURL,
 	})
 }
 
@@ -2030,6 +2088,10 @@ func (h *RoomHandler) UpdateSettings(c *fiber.Ctx) error {
 	if input.Settings != nil {
 		// Preserve admin-only field — persistence is only changeable via AdminUpdateRoom.
 		input.Settings.IsPersistent = room.Settings.IsPersistent
+		// Clients that predate welcome sounds leave the field out; keep the host's choice.
+		if input.Settings.AllowWelcomeSounds == nil {
+			input.Settings.AllowWelcomeSounds = room.Settings.AllowWelcomeSounds
+		}
 		room.Settings = *input.Settings
 	}
 
@@ -2385,6 +2447,7 @@ func (h *RoomHandler) AdminSuspendRoom(c *fiber.Ctx) error {
 // @Failure 401 {object} ErrorResponse "Unauthorized"
 // @Failure 403 {object} ErrorResponse "Forbidden"
 // @Failure 404 {object} ErrorResponse "Room not found"
+// @Failure 409 {object} ErrorResponse "Another active room holds the name"
 // @Failure 500 {object} ErrorResponse "Failed to reactivate"
 // @Router /admin/rooms/{roomId}/reactivate [post]
 func (h *RoomHandler) AdminReactivateRoom(c *fiber.Ctx) error {
@@ -2402,6 +2465,9 @@ func (h *RoomHandler) AdminReactivateRoom(c *fiber.Ctx) error {
 	room.IsActive = true
 	room.ExpiresAt = time.Now().Add(24 * time.Hour)
 	if err := h.roomRepo.UpdateRoom(room); err != nil {
+		if errors.Is(err, models.ErrRoomNameTaken) {
+			return c.Status(409).JSON(fiber.Map{"error": err.Error()})
+		}
 		log.Error().Err(err).Str("roomId", roomID).Msg("Failed to reactivate room")
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to reactivate room"})
 	}
@@ -2476,6 +2542,9 @@ func (h *RoomHandler) AdminUpdateRoom(c *fiber.Ctx) error {
 		}
 		if input.Settings.IsPersistent != nil {
 			merged.IsPersistent = *input.Settings.IsPersistent
+		}
+		if input.Settings.AllowWelcomeSounds != nil {
+			merged.AllowWelcomeSounds = input.Settings.AllowWelcomeSounds
 		}
 		room.Settings = merged
 	}
