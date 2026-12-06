@@ -52,8 +52,7 @@ func noneAttestation(t *testing.T, challenge string) (clientDataJSON, attestatio
 	}
 	rpIDHash := sha256.Sum256([]byte(passkeyTestRPID))
 	authData := append([]byte{}, rpIDHash[:]...)
-	authData = append(authData, 0x45)                // flags: UP | UV | AT
-	authData = append(authData, 0, 0, 0, 0)          // sign count
+	authData = append(authData, 0x45, 0, 0, 0, 0)    // flags (UP | UV | AT), then a zero sign count
 	authData = append(authData, make([]byte, 16)...) // AAGUID
 	authData = binary.BigEndian.AppendUint16(authData, uint16(len(credID)))
 	authData = append(authData, credID...)
@@ -158,7 +157,7 @@ func (e *inviteOnlyPasskeySignup) begin(t *testing.T, email string) (string, []*
 	return out.Challenge, resp.Cookies()
 }
 
-func (e *inviteOnlyPasskeySignup) finish(t *testing.T, challenge string, cookies []*http.Cookie) (int, string) {
+func (e *inviteOnlyPasskeySignup) finish(t *testing.T, challenge string, cookies []*http.Cookie) (status int, respBody string) {
 	t.Helper()
 	clientData, att := noneAttestation(t, challenge)
 	body, _ := json.Marshal(map[string]string{"clientDataJSON": clientData, "attestationObject": att})

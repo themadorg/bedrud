@@ -3,6 +3,7 @@ import { Eye, EyeOff, Fingerprint, Loader2, MailCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FormattedMessage } from 'react-intl'
 import { ApiError, api } from '#/lib/api'
+import { getErrorMessage } from '#/lib/errors'
 import { type AuthResponse, useStoreAuthSession } from '#/lib/handle-auth-success'
 import {
   autofillPasskeyLogin,
@@ -149,7 +150,7 @@ function LoginPage() {
         startCooldown(120)
         return
       }
-      setError(err instanceof Error ? err.message : 'Login failed')
+      setError(getErrorMessage(err, 'Login failed'))
     } finally {
       setIsLoading(false)
     }

@@ -24,6 +24,18 @@ func NewRoomRepository(db *gorm.DB) *RoomRepository {
 	return &RoomRepository{db: db}
 }
 
+// isUniqueViolation reports whether err is the database rejecting a duplicate
+// key. Each driver words that error differently, so the dialect translates it
+// rather than the message being matched. Translation stays local here instead
+// of being enabled in the GORM config, which would change every error callers
+// elsewhere already compare against.
+func (r *RoomRepository) isUniqueViolation(err error) bool {
+	if translator, ok := r.db.Dialector.(gorm.ErrorTranslator); ok {
+		err = translator.Translate(err)
+	}
+	return errors.Is(err, gorm.ErrDuplicatedKey)
+}
+
 // CreateRoom creates a new room with default admin permissions for creator.
 // If name is empty, a random URL-safe name is generated.
 // The name is validated to contain only lowercase letters, numbers, and hyphens.
@@ -76,29 +88,30 @@ func (r *RoomRepository) CreateRoom(createdBy, name string, isPublic bool, mode 
 		}
 
 		if err := tx.Model(&models.Room{}).Create(map[string]interface{}{
-			"ID":                          newRoom.ID,
-			"Name":                        newRoom.Name,
-			"CreatedBy":                   newRoom.CreatedBy,
-			"AdminID":                     newRoom.AdminID,
-			"IsActive":                    newRoom.IsActive,
-			"IsPublic":                    newRoom.IsPublic,
-			"Mode":                        newRoom.Mode,
-			"ExpiresAt":                   newRoom.ExpiresAt,
-			"MaxParticipants":             newRoom.MaxParticipants,
-			"CreatedAt":                   newRoom.CreatedAt,
-			"UpdatedAt":                   newRoom.UpdatedAt,
-			"LastActivityAt":              now,
-			"settings_allow_chat":         newRoom.Settings.AllowChat,
-			"settings_allow_video":        newRoom.Settings.AllowVideo,
-			"settings_allow_audio":        newRoom.Settings.AllowAudio,
-			"settings_require_approval":   newRoom.Settings.RequireApproval,
-			"settings_e2_ee":              newRoom.Settings.E2EE,
-			"settings_is_persistent":      newRoom.Settings.IsPersistent,
-			"settings_recordings_allowed": newRoom.Settings.RecordingsAllowed,
+			"ID":                            newRoom.ID,
+			"Name":                          newRoom.Name,
+			"CreatedBy":                     newRoom.CreatedBy,
+			"AdminID":                       newRoom.AdminID,
+			"IsActive":                      newRoom.IsActive,
+			"IsPublic":                      newRoom.IsPublic,
+			"Mode":                          newRoom.Mode,
+			"ExpiresAt":                     newRoom.ExpiresAt,
+			"MaxParticipants":               newRoom.MaxParticipants,
+			"CreatedAt":                     newRoom.CreatedAt,
+			"UpdatedAt":                     newRoom.UpdatedAt,
+			"LastActivityAt":                now,
+			"settings_allow_chat":           newRoom.Settings.AllowChat,
+			"settings_allow_video":          newRoom.Settings.AllowVideo,
+			"settings_allow_audio":          newRoom.Settings.AllowAudio,
+			"settings_require_approval":     newRoom.Settings.RequireApproval,
+			"settings_e2_ee":                newRoom.Settings.E2EE,
+			"settings_is_persistent":        newRoom.Settings.IsPersistent,
+			"settings_recordings_allowed":   newRoom.Settings.RecordingsAllowed,
+			"settings_allow_welcome_sounds": newRoom.Settings.AllowWelcomeSounds,
 		}).Error; err != nil {
 			newRoom = nil
-			// Catch unique constraint violations (TOCTOU race safety net)
-			if strings.Contains(err.Error(), "duplicate") || strings.Contains(err.Error(), "unique") || strings.Contains(err.Error(), "UNIQUE") {
+			// idx_rooms_active_name catches the race the check above cannot.
+			if r.isUniqueViolation(err) {
 				return models.ErrRoomNameTaken
 			}
 			return err
@@ -547,8 +560,13 @@ func contains(slice []string, s string) bool {
 	return false
 }
 
+// startOfDay returns the UTC midnight that opens the UTC day containing t,
+// the same day the dateFrom/dateTo bounds and the daily-count charts use.
+//
+// The date is read in UTC, not in t's own location: stamping a local calendar
+// date onto UTC midnight lands offset hours away from either day's start (#133).
 func startOfDay(t time.Time) time.Time {
-	year, month, day := t.Date()
+	year, month, day := t.UTC().Date()
 	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 }
 
@@ -972,8 +990,15 @@ func (r *RoomRepository) GetUserParticipationsPaginated(userID string, p UserPar
 	return participants, total, err
 }
 
+// UpdateRoom saves every field of room. Reactivating a room whose name another
+// active room now holds is rejected by idx_rooms_active_name and returns
+// ErrRoomNameTaken.
 func (r *RoomRepository) UpdateRoom(room *models.Room) error {
-	return r.db.Save(room).Error
+	err := r.db.Save(room).Error
+	if err != nil && r.isUniqueViolation(err) {
+		return models.ErrRoomNameTaken
+	}
+	return err
 }
 
 func (r *RoomRepository) CountActiveParticipants() (int64, error) {

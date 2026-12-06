@@ -223,9 +223,6 @@ func run() error {
 	// TODO oncoming feature: recordingStore, scheduler recording cleanup
 	// recordingStore := storage.NewRecordingStore(&cfg.Recording, &cfg.Chat.Uploads.S3)
 
-	scheduler.Initialize(database.GetDB(), roomRepo, userRepo, recordingRepo, &cfg.LiveKit, &cfg.Server, nil, nil)
-	defer scheduler.Stop()
-
 	// ===============================
 	// Services
 	// ===============================
@@ -261,7 +258,7 @@ func run() error {
 	// ===============================
 	api := app.Group("/api")
 
-	api.Get("/health", healthCheck)
+	api.Get("/health", handlers.Health(settingsRepo, "dev"))
 	api.Get("/ready", readinessCheck)
 
 	if os.Getenv("DISABLE_API_DOCS") == "" {
@@ -308,6 +305,8 @@ func run() error {
 	api.Put("/auth/me", middleware.Protected(), middleware.RequireEmailVerified(cfg, userRepo), authHandler.UpdateProfile)
 	api.Post("/auth/me/avatar", middleware.Protected(), middleware.RequireEmailVerified(cfg, userRepo), authHandler.UploadAvatar)
 	api.Delete("/auth/me/avatar", middleware.Protected(), middleware.RequireEmailVerified(cfg, userRepo), authHandler.DeleteAvatar)
+	api.Post("/auth/me/welcome-sound", middleware.Protected(), middleware.RequireEmailVerified(cfg, userRepo), middleware.APIRateLimiter(cfg.RateLimit), authHandler.UploadWelcomeSound)
+	api.Delete("/auth/me/welcome-sound", middleware.Protected(), middleware.RequireEmailVerified(cfg, userRepo), authHandler.DeleteWelcomeSound)
 	api.Put("/auth/password", middleware.Protected(), middleware.RequireEmailVerified(cfg, userRepo), authHandler.ChangePassword)
 	api.Get("/auth/verify", authHandler.VerifyEmail)
 	api.Get("/auth/verify/status", middleware.Protected(), authHandler.CheckVerificationStatus)
@@ -349,6 +348,8 @@ func run() error {
 		}
 	}
 	uploadTracker := storage.NewChatUploadTracker(database.GetDB(), uploadDir, s3Deleter)
+	scheduler.Initialize(database.GetDB(), roomRepo, userRepo, recordingRepo, &cfg.LiveKit, &cfg.Server, nil, nil, settingsRepo, uploadTracker)
+	defer scheduler.Stop()
 	lkClient := lkutil.NewClient(&cfg.LiveKit)
 	// TODO oncoming feature: egress client, recording service, recording handler
 	// egressClient, err := lkutil.NewEgressClient(&cfg.LiveKit)
@@ -383,7 +384,7 @@ func run() error {
 		"room_delete":       queue.NewRoomDeleteHandler(cleanupSvc, roomRepo),
 		"room_suspend":      queue.NewRoomSuspendHandler(cleanupSvc, roomRepo),
 		"chat_upload_s3":    queue.NewChatUploadS3Handler(storage.NewChatUploadStore(&cfg.Chat.Uploads), uploadTracker),
-		"send_email":        queue.NewSendEmailHandler(&cfg.Email),
+		"send_email":        queue.NewSendEmailHandler(&cfg.Email, settingsRepo),
 		"dispatch_webhook":  queue.NewDispatchWebhookHandler(),
 		"process_recording": queue.NewProcessRecordingHandler(recordingRepo, webhookRepo, cfg.LiveKit.Host, cfg.LiveKit.InternalHost, cfg.LiveKit.APIKey, cfg.LiveKit.APISecret, recordingStore),
 		"recording_delete":  queue.NewRecordingDeleteHandler(recordingRepo),
@@ -506,6 +507,22 @@ func run() error {
 		return c.SendFile(resolved)
 	})
 
+	welcomeSoundDir := storage.WelcomeSoundDir()
+	if err := os.MkdirAll(welcomeSoundDir, 0o755); err != nil {
+		log.Warn().Err(err).Str("dir", welcomeSoundDir).Msg("Could not create welcome sound upload dir")
+	}
+	app.Get("/uploads/welcome-sounds/*", func(c *fiber.Ctx) error {
+		path := c.Params("*")
+		if path == "" {
+			return c.Status(400).JSON(fiber.Map{"error": "Missing file path"})
+		}
+		resolved, err := storage.ResolveWelcomeSoundFile(path)
+		if err != nil {
+			return c.Status(400).JSON(fiber.Map{"error": "Invalid path"})
+		}
+		return c.SendFile(resolved)
+	})
+
 	// Initialize handlers
 	usersHandler := handlers.NewUsersHandler(userRepo, roomRepo, passkeyRepo, prefsRepo, cleanupSvc, verifEventRepo)
 	adminHandler := handlers.NewAdminHandler(settingsRepo, inviteTokenRepo, webhookRepo, recordingRepo)
@@ -544,6 +561,7 @@ func run() error {
 	adminGroup.Post("/users/:id/verify", usersHandler.AdminVerifyEmail)
 	adminGroup.Post("/users/:id/verify/resend", usersHandler.AdminResendVerification)
 	adminGroup.Delete("/users/:id", usersHandler.DeleteUser)
+	adminGroup.Delete("/users/:id/welcome-sound", usersHandler.ClearUserWelcomeSound)
 	adminGroup.Get("/rooms/:roomId/participants", roomHandler.AdminGetRoomParticipants)
 	adminGroup.Post("/rooms/:roomId/participants/:identity/kick", roomHandler.AdminKickParticipant)
 	adminGroup.Post("/rooms/:roomId/participants/:identity/mute", roomHandler.AdminMuteParticipant)
@@ -560,6 +578,7 @@ func run() error {
 		adminGroup.Delete("/webxdc/catalog/:id", webxdcHandler.AdminDeleteInstanceCatalog)
 	}
 	adminGroup.Put("/settings", adminHandler.UpdateSettings)
+	adminGroup.Post("/settings/send-test-email", adminHandler.SendTestEmail)
 	adminGroup.Post("/settings/validate", adminHandler.ValidateSettingsConnectivity)
 	adminGroup.Get("/invite-tokens", adminHandler.ListInviteTokens)
 	adminGroup.Post("/invite-tokens", adminHandler.CreateInviteToken)
@@ -661,26 +680,6 @@ func run() error {
 
 	log.Info().Msg("Shutting down server...")
 	return app.Shutdown()
-}
-
-// @Summary Health check endpoint
-// @Description Get the health status of the service
-// @Tags health
-// @Produce json
-// @Success 200 {object} map[string]interface{}
-// @Router /health [get]
-// @Router /api/health [get]
-// Health check handler
-func healthCheck(c *fiber.Ctx) error {
-	log.Info().
-		Str("path", c.Path()).
-		Str("ip", c.IP()).
-		Msg("Health check request received")
-
-	return c.JSON(fiber.Map{
-		"status": "healthy",
-		"time":   time.Now().Unix(),
-	})
 }
 
 // @Summary Readiness check endpoint

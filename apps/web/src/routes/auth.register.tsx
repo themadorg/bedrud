@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Eye, EyeOff, Fingerprint, KeyRound, Loader2, MailCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '#/lib/api'
+import { getErrorMessage } from '#/lib/errors'
 import { type AuthResponse, useStoreAuthSession } from '#/lib/handle-auth-success'
 import { passkeyErrorMessage, passkeysSupported, shouldOfferPasskey, signupWithPasskey } from '#/lib/passkey'
 import { getPublicSettings, type PublicSettings } from '#/lib/use-public-settings'
@@ -156,7 +157,7 @@ function RegisterPage() {
 
       await completeSignup(res as AuthResponse, true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed')
+      setError(getErrorMessage(err, 'Registration failed'))
     } finally {
       setIsLoading(false)
     }
