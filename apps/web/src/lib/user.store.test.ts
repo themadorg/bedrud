@@ -16,6 +16,12 @@ function userWith(overrides: Partial<User>): User {
 }
 
 describe('toUser', () => {
+  it('should carry the welcome sound the server sends', () => {
+    expect(toUser({ ...serverUser, welcomeSoundUrl: '/uploads/welcome-sounds/user-1.mp3' }).welcomeSoundUrl).toBe(
+      '/uploads/welcome-sounds/user-1.mp3',
+    )
+  })
+
   it('should carry the password stamp the server sends', () => {
     const stamp = '2026-10-20T10:00:00Z'
 

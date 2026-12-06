@@ -9,6 +9,8 @@ export interface User {
   isAdmin: boolean
   accesses: string[] | null
   avatarUrl?: string
+  /** The user's own welcome sound, from /api/auth/me. */
+  welcomeSoundUrl?: string
   passwordChangedAt?: string | null
 }
 
@@ -20,6 +22,7 @@ export interface ServerUser {
   provider: string
   accesses: string[] | null
   avatarUrl?: string
+  welcomeSoundUrl?: string
   passwordChangedAt?: string | null
 }
 
@@ -33,6 +36,7 @@ export function toUser(serverUser: ServerUser): User {
     isAdmin: (serverUser.accesses?.includes('admin') || serverUser.accesses?.includes('superadmin')) ?? false,
     accesses: serverUser.accesses ?? [],
     avatarUrl: serverUser.avatarUrl,
+    welcomeSoundUrl: serverUser.welcomeSoundUrl,
     passwordChangedAt: serverUser.passwordChangedAt,
   }
 }
