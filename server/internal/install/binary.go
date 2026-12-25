@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"bedrud/internal/clioutput"
 )
 
 // resolveInstalledBinary returns the path of the currently installed bedrud binary.
@@ -152,8 +154,8 @@ func grantNetBindCapability(targetPath string) {
 		return
 	}
 	if out, err := exec.Command(setcap, "cap_net_bind_service=+ep", targetPath).CombinedOutput(); err != nil {
-		fmt.Printf("➜ Note: could not grant CAP_NET_BIND_SERVICE to %s (%v: %s)\n", targetPath, err, strings.TrimSpace(string(out)))
-		fmt.Println("  Ports below 1024 (80/443) will need root or a reverse proxy.")
+		clioutput.Printf("➜ Note: could not grant CAP_NET_BIND_SERVICE to %s (%v: %s)\n", targetPath, err, strings.TrimSpace(string(out)))
+		clioutput.Println("  Ports below 1024 (80/443) will need root or a reverse proxy.")
 	}
 }
 

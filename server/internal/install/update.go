@@ -6,6 +6,7 @@ import (
 	"runtime"
 
 	"bedrud/config"
+	"bedrud/internal/clioutput"
 	"bedrud/internal/database"
 
 	"gopkg.in/yaml.v3"
@@ -94,11 +95,11 @@ func LinuxUpdate(opts UpdateOptions) error {
 	target := resolveTargetVersion(opts, srcMeta)
 	newVersion := target.Version
 
-	fmt.Println("➜ Bedrud update")
-	fmt.Println(updateField("Installed version", previousVersion))
-	fmt.Println(updateField("Target version", describeTargetVersion(previousVersion, newVersion)))
-	fmt.Println(updateField("Source", describeUpdateSource(opts, srcMeta)))
-	fmt.Println(updateField("Config", cfgPath))
+	clioutput.Println("➜ Bedrud update")
+	clioutput.Println(updateField("Installed version", previousVersion))
+	clioutput.Println(updateField("Target version", describeTargetVersion(previousVersion, newVersion)))
+	clioutput.Println(updateField("Source", describeUpdateSource(opts, srcMeta)))
+	clioutput.Println(updateField("Config", cfgPath))
 
 	// Ensure runtime layout still exists (partial upgrades / moved data).
 	for _, dir := range []string{etcDir, varLibDir, varLibDir + "/certs", varLogDir} {
@@ -107,7 +108,7 @@ func LinuxUpdate(opts UpdateOptions) error {
 		}
 	}
 	if err := createBedrudUser(); err != nil {
-		fmt.Printf("⚠ Warning: could not ensure 'bedrud' user: %v\n", err)
+		clioutput.Printf("⚠ Warning: could not ensure 'bedrud' user: %v\n", err)
 	}
 
 	targetBin := resolveInstalledBinary()
@@ -115,35 +116,35 @@ func LinuxUpdate(opts UpdateOptions) error {
 
 	// Stop services before replacing binary (ETXTBSY + clean restart).
 	if !opts.SkipRestart {
-		fmt.Println("➜ Stopping services...")
+		clioutput.Println("➜ Stopping services...")
 		stopAllInitSystems([]string{"bedrud", "livekit"})
 	}
 
 	// Replace binary
 	binaryUpdated := false
 	if opts.SkipBinary {
-		fmt.Println("➜ Skipping binary replacement (--skip-binary)")
+		clioutput.Println("➜ Skipping binary replacement (--skip-binary)")
 	} else {
 		installTarget := targetBin
 		if packageManaged {
 			// Package managers own /usr/bin/bedrud — install to /usr/local/bin instead.
-			fmt.Printf("➜ Package-managed binary at %s — installing to %s\n", targetBin, binaryLocalPath)
+			clioutput.Printf("➜ Package-managed binary at %s — installing to %s\n", targetBin, binaryLocalPath)
 			installTarget = binaryLocalPath
-			fmt.Println("  Note: ensure PATH prefers /usr/local/bin over /usr/bin, or update service ExecStart.")
+			clioutput.Println("  Note: ensure PATH prefers /usr/local/bin over /usr/bin, or update service ExecStart.")
 		}
-		fmt.Println("➜ Replacing binary at", installTarget)
+		clioutput.Println("➜ Replacing binary at", installTarget)
 		if err := installBinaryFile(installTarget, srcBinary); err != nil {
 			return err
 		}
 		targetBin = installTarget
 		binaryUpdated = true
-		fmt.Println("➜ Binary updated:", targetBin)
+		clioutput.Println("➜ Binary updated:", targetBin)
 	}
 
 	// Ownership for data dirs (config stays root/bedrud 0600).
 	for _, dir := range []string{etcDir, varLibDir, varLogDir} {
 		if err := runChownR("bedrud:bedrud", dir); err != nil {
-			fmt.Printf("⚠ Warning: chown %s: %v\n", dir, err)
+			clioutput.Printf("⚠ Warning: chown %s: %v\n", dir, err)
 		}
 	}
 
@@ -152,12 +153,12 @@ func LinuxUpdate(opts UpdateOptions) error {
 	if newVersion == "" {
 		if v := probeBinaryVersion(targetBin); v != "" {
 			newVersion = v
-			fmt.Println("➜ Installed binary reports version:", newVersion)
+			clioutput.Println("➜ Installed binary reports version:", newVersion)
 		}
 	}
 	if newVersion == "" {
 		newVersion = unknownVersion
-		fmt.Println("⚠ Warning: could not determine the installed version; recording", unknownVersion)
+		clioutput.Println("⚠ Warning: could not determine the installed version; recording", unknownVersion)
 	}
 
 	// Versioned install-state migrations (config/data layout).
@@ -167,61 +168,61 @@ func LinuxUpdate(opts UpdateOptions) error {
 
 	// Database migrations
 	if opts.SkipMigrate {
-		fmt.Println("➜ Skipping database migrations (--skip-migrate)")
+		clioutput.Println("➜ Skipping database migrations (--skip-migrate)")
 	} else {
-		fmt.Println("➜ Running database migrations...")
+		clioutput.Println("➜ Running database migrations...")
 		if err := runDBMigrations(cfgPath); err != nil {
 			return fmt.Errorf("database migrations: %w", err)
 		}
-		fmt.Println("➜ Database migrations complete")
+		clioutput.Println("➜ Database migrations complete")
 	}
 
 	// Refresh units so ExecStart points at the correct binary, then start.
 	if !opts.SkipRestart {
 		isExternal, err := isExternalLiveKitFromConfig(cfgPath)
 		if err != nil {
-			fmt.Printf("⚠ Warning: could not read LiveKit topology from config: %v — assuming embedded\n", err)
+			clioutput.Printf("⚠ Warning: could not read LiveKit topology from config: %v — assuming embedded\n", err)
 			isExternal = false
 		}
 		if err := refreshServices(targetBin, isExternal); err != nil {
 			return err
 		}
 	} else {
-		fmt.Println("➜ Skipping service restart (--skip-restart)")
+		clioutput.Println("➜ Skipping service restart (--skip-restart)")
 	}
 
 	if err := installDocExamples(); err != nil {
-		fmt.Printf("⚠ Warning: could not write doc examples: %v\n", err)
+		clioutput.Printf("⚠ Warning: could not write doc examples: %v\n", err)
 	} else {
-		fmt.Println("➜ Doc examples:", docExamplesDir)
+		clioutput.Println("➜ Doc examples:", docExamplesDir)
 	}
 
 	// Refresh man page + shell completions so tab-completion matches this binary.
 	if err := installCLIDocs(); err != nil {
-		fmt.Printf("⚠ Warning: could not refresh man page / shell completions: %v\n", err)
+		clioutput.Printf("⚠ Warning: could not refresh man page / shell completions: %v\n", err)
 	} else {
-		fmt.Println("➜ Man page and shell completions updated (bash, zsh, fish)")
+		clioutput.Println("➜ Man page and shell completions updated (bash, zsh, fish)")
 	}
 
 	if err := writeInstalledVersion(newVersion); err != nil {
-		fmt.Printf("⚠ Warning: could not write version file: %v\n", err)
+		clioutput.Printf("⚠ Warning: could not write version file: %v\n", err)
 	}
 
-	fmt.Println("\n✓ Update complete!")
-	fmt.Println("--------------------------------------------------")
-	fmt.Printf("  Version:  %s → %s\n", previousVersion, newVersion)
-	fmt.Printf("  Binary:   %s", targetBin)
+	clioutput.Println("\n✓ Update complete!")
+	clioutput.Println("--------------------------------------------------")
+	clioutput.Printf("  Version:  %s → %s\n", previousVersion, newVersion)
+	clioutput.Printf("  Binary:   %s", targetBin)
 	if binaryUpdated {
-		fmt.Print(" (replaced)")
+		clioutput.Printf(" (replaced)")
 	}
-	fmt.Println()
-	fmt.Println("  Config:   preserved")
-	fmt.Println("  Database: migrated")
-	fmt.Println("  Examples: ", docExamplesDir)
-	fmt.Println("  Docs:     man page + bash/zsh/fish completions refreshed")
-	fmt.Println("--------------------------------------------------")
-	fmt.Println("  Status:   systemctl status bedrud livekit")
-	fmt.Println("  Logs:     journalctl -u bedrud -f")
+	clioutput.Println()
+	clioutput.Println("  Config:   preserved")
+	clioutput.Println("  Database: migrated")
+	clioutput.Println("  Examples: ", docExamplesDir)
+	clioutput.Println("  Docs:     man page + bash/zsh/fish completions refreshed")
+	clioutput.Println("--------------------------------------------------")
+	clioutput.Println("  Status:   systemctl status bedrud livekit")
+	clioutput.Println("  Logs:     journalctl -u bedrud -f")
 	return nil
 }
 
