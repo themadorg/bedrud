@@ -14,6 +14,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"bedrud/internal/clioutput"
 )
 
 const (
@@ -415,7 +417,7 @@ func verifyRemoteFile(localPath, assetName, sumsURL string) error {
 	if !strings.EqualFold(got, want) {
 		return fmt.Errorf("checksum mismatch for %s: got %s want %s", assetName, got, want)
 	}
-	fmt.Println("➜ Checksum verified:", assetName)
+	clioutput.Println("➜ Checksum verified:", assetName)
 	return nil
 }
 
@@ -444,7 +446,7 @@ func verifyLocalChecksumIfPresent(src string) (bool, error) {
 		if !strings.EqualFold(got, want) {
 			return false, fmt.Errorf("checksum mismatch for %s: got %s want %s", base, got, want)
 		}
-		fmt.Println("➜ Checksum verified (local SHA256SUMS):", base)
+		clioutput.Println("➜ Checksum verified (local SHA256SUMS):", base)
 		return true, nil
 	}
 	return false, nil

@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"golang.org/x/mod/semver"
+
+	"bedrud/internal/clioutput"
 )
 
 // versionMigration upgrades install state when moving past a release.
@@ -93,7 +95,7 @@ func runVersionMigrations(previous, newVersion string) error {
 
 	// No comparable target version (dev builds): skip versioned steps; DB migrate still runs.
 	if to == "" {
-		fmt.Println("➜ Skipping versioned install migrations (non-semver build:", newVersion+")")
+		clioutput.Println("➜ Skipping versioned install migrations (non-semver build:", newVersion+")")
 		return nil
 	}
 
@@ -111,16 +113,16 @@ func runVersionMigrations(previous, newVersion string) error {
 		if from != "" && semver.Compare(from, mv) >= 0 {
 			continue
 		}
-		fmt.Printf("➜ Applying install migration %s (%s)...\n", m.Version, m.Name)
+		clioutput.Printf("➜ Applying install migration %s (%s)...\n", m.Version, m.Name)
 		if err := m.Run(); err != nil {
 			return fmt.Errorf("migration %s (%s): %w", m.Version, m.Name, err)
 		}
 		applied++
 	}
 	if applied == 0 {
-		fmt.Println("➜ No versioned install migrations needed")
+		clioutput.Println("➜ No versioned install migrations needed")
 	} else {
-		fmt.Printf("➜ Applied %d versioned install migration(s)\n", applied)
+		clioutput.Printf("➜ Applied %d versioned install migration(s)\n", applied)
 	}
 	return nil
 }

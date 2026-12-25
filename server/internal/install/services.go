@@ -3,13 +3,15 @@ package install
 import (
 	"fmt"
 	"os"
+
+	"bedrud/internal/clioutput"
 )
 
 // refreshServices rewrites init unit files for the current binary path and
 // LiveKit topology, then enables and starts services.
 func refreshServices(bedrudBin string, isExternalLK bool) error {
 	initSystem := detectInitSystem()
-	fmt.Println("➜ Detected init system:", initSystem)
+	clioutput.Println("➜ Detected init system:", initSystem)
 
 	if initSystem == InitSystemNone {
 		printContainerInstructions()
@@ -87,7 +89,7 @@ WantedBy=multi-user.target
 		return fmt.Errorf("failed to write service files: %w", err)
 	}
 
-	fmt.Println("➜ Enabling and starting services...")
+	clioutput.Println("➜ Enabling and starting services...")
 	if err := enableAndStartServices(initSystem, &serviceCfg); err != nil {
 		return fmt.Errorf("failed to enable/start services: %w", err)
 	}

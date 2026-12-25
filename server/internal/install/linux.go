@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"bedrud/internal/clioutput"
 	"bedrud/internal/livekit"
 	"bedrud/internal/utils"
 
@@ -142,11 +143,11 @@ func derivePublicEndpoints(cfg *InstallConfig) publicEndpoints {
 
 func LinuxInstall(cfg *InstallConfig) error {
 	if cfg.Fresh {
-		fmt.Println("➜ Fresh install: removing previous deployment...")
+		clioutput.Println("➜ Fresh install: removing previous deployment...")
 		if err := LinuxUninstall(); err != nil {
 			return fmt.Errorf("failed to uninstall previous deployment: %w", err)
 		}
-		fmt.Println()
+		clioutput.Println()
 	}
 	if runtime.GOOS != "linux" {
 		return fmt.Errorf("only linux is supported")
@@ -174,10 +175,10 @@ func LinuxInstall(cfg *InstallConfig) error {
 		cfg.OverrideIP = utils.OutboundIP().String()
 	}
 
-	fmt.Println("➜ Preparing Bedrud installation...")
-	fmt.Println("➜ Using IP:", cfg.OverrideIP)
+	clioutput.Println("➜ Preparing Bedrud installation...")
+	clioutput.Println("➜ Using IP:", cfg.OverrideIP)
 	if cfg.Domain != "" {
-		fmt.Println("➜ Using Domain:", cfg.Domain)
+		clioutput.Println("➜ Using Domain:", cfg.Domain)
 	}
 
 	if err := os.MkdirAll(etcDir, 0o755); err != nil {
@@ -194,11 +195,11 @@ func LinuxInstall(cfg *InstallConfig) error {
 	}
 
 	if err := createBedrudUser(); err != nil {
-		fmt.Printf("⚠ Warning: could not create 'bedrud' user: %v\n", err)
+		clioutput.Printf("⚠ Warning: could not create 'bedrud' user: %v\n", err)
 	}
 
 	// 1. Stop existing services and remove standalone binary to avoid ETXTBSY
-	fmt.Println("➜ Stopping existing services...")
+	clioutput.Println("➜ Stopping existing services...")
 	stopAllInitSystems([]string{"bedrud", "livekit"})
 	_ = os.Remove(binaryLocalPath)
 
@@ -215,12 +216,12 @@ func LinuxInstall(cfg *InstallConfig) error {
 	bedrudBin := binaryLocalPath
 	if _, err := os.Stat(binaryPackagePath); err == nil {
 		bedrudBin = binaryPackagePath
-		fmt.Println("➜ Using package binary at", bedrudBin)
+		clioutput.Println("➜ Using package binary at", bedrudBin)
 	} else {
 		if err := installSelfBinary(bedrudBin); err != nil {
 			return err
 		}
-		fmt.Println("➜ Installed binary to", bedrudBin)
+		clioutput.Println("➜ Installed binary to", bedrudBin)
 	}
 
 	apiKey := generateSecret(32)
@@ -301,7 +302,7 @@ func LinuxInstall(cfg *InstallConfig) error {
 		configYAML.Server.TrustedProxies = []string{loopbackIPv4, loopbackIPv6}
 		configYAML.Server.ProxyHeader = "X-Forwarded-For"
 		if !cfg.BehindProxy {
-			fmt.Println("⚠ Warning: behindProxy enabled because domain is set without TLS. Defaulting trustedProxies to localhost.")
+			clioutput.Println("⚠ Warning: behindProxy enabled because domain is set without TLS. Defaulting trustedProxies to localhost.")
 		}
 	}
 
@@ -342,9 +343,9 @@ func LinuxInstall(cfg *InstallConfig) error {
 	}
 
 	if existingConfig {
-		fmt.Println("➜ Existing", etcConfigPath, "found — leaving it unchanged")
-		fmt.Println("  Use --fresh to replace config, secrets, and data.")
-		fmt.Println("  Use `bedrud update --self` to upgrade the binary in place.")
+		clioutput.Println("➜ Existing", etcConfigPath, "found — leaving it unchanged")
+		clioutput.Println("  Use --fresh to replace config, secrets, and data.")
+		clioutput.Println("  Use `bedrud update --self` to upgrade the binary in place.")
 		cfg.PreservedConfig = true
 	} else {
 		configData, err := yaml.Marshal(&configYAML)
@@ -424,12 +425,12 @@ func LinuxInstall(cfg *InstallConfig) error {
 			return fmt.Errorf("stat %s: %w", etcLivekitPath, err)
 		}
 		if lkExists {
-			fmt.Println("➜ Existing", etcLivekitPath, "found — leaving it unchanged")
+			clioutput.Println("➜ Existing", etcLivekitPath, "found — leaving it unchanged")
 			cfg.PreservedLiveKit = true
 		} else if existingConfig {
 			// New livekit.yaml would get freshly generated keys that do not
 			// match the preserved config.yaml — skip rather than desync.
-			fmt.Println("➜ Skipping", etcLivekitPath, "(would not match preserved config secrets)")
+			clioutput.Println("➜ Skipping", etcLivekitPath, "(would not match preserved config secrets)")
 			cfg.PreservedLiveKit = true
 		} else {
 			lkData, err := yaml.Marshal(&lkYAML)
@@ -477,68 +478,68 @@ func LinuxInstall(cfg *InstallConfig) error {
 	// Record installed version when known (CLI may set InstallConfig.Version).
 	if cfg.Version != "" {
 		if err := writeInstalledVersion(cfg.Version); err != nil {
-			fmt.Printf("⚠ Warning: could not write version file: %v\n", err)
+			clioutput.Printf("⚠ Warning: could not write version file: %v\n", err)
 		}
 	}
 
 	if err := installDocExamples(); err != nil {
-		fmt.Printf("⚠ Warning: could not write doc examples: %v\n", err)
+		clioutput.Printf("⚠ Warning: could not write doc examples: %v\n", err)
 	} else {
-		fmt.Println("➜ Doc examples:", docExamplesDir)
+		clioutput.Println("➜ Doc examples:", docExamplesDir)
 	}
 
 	if err := installCLIDocs(); err != nil {
-		fmt.Printf("⚠ Warning: could not install man page / shell completions: %v\n", err)
+		clioutput.Printf("⚠ Warning: could not install man page / shell completions: %v\n", err)
 	} else {
-		fmt.Println("➜ Man page and shell completions installed (bash, zsh, fish)")
-		fmt.Println("  man", binaryNameFromArgv())
+		clioutput.Println("➜ Man page and shell completions installed (bash, zsh, fish)")
+		clioutput.Println("  man", binaryNameFromArgv())
 	}
 
-	fmt.Println("\n✓ Installation complete!")
-	fmt.Println("--------------------------------------------------")
+	clioutput.Println("\n✓ Installation complete!")
+	clioutput.Println("--------------------------------------------------")
 	if cfg.PreservedConfig {
-		fmt.Println("Existing configuration was left unchanged.")
-		fmt.Println("  Config:  ", etcConfigPath, "(preserved)")
+		clioutput.Println("Existing configuration was left unchanged.")
+		clioutput.Println("  Config:  ", etcConfigPath, "(preserved)")
 		if !isExternalLK {
 			if cfg.PreservedLiveKit {
-				fmt.Println("  LiveKit: ", etcLivekitPath, "(preserved)")
+				clioutput.Println("  LiveKit: ", etcLivekitPath, "(preserved)")
 			}
 		}
-		fmt.Println("Replace everything with: sudo bedrud install --fresh")
-		fmt.Println("Upgrade in place with:   sudo bedrud update --self")
+		clioutput.Println("Replace everything with: sudo bedrud install --fresh")
+		clioutput.Println("Upgrade in place with:   sudo bedrud update --self")
 	} else {
-		fmt.Println("Sensitive credentials were generated and written to configuration files.")
-		fmt.Println("For security, secrets are not displayed in console output.")
+		clioutput.Println("Sensitive credentials were generated and written to configuration files.")
+		clioutput.Println("For security, secrets are not displayed in console output.")
 	}
-	fmt.Println("--------------------------------------------------")
+	clioutput.Println("--------------------------------------------------")
 
 	accessURL := fmt.Sprintf("%s://%s:%s", protocol, cfg.OverrideIP, cfg.Port)
 	if cfg.Port == "443" || cfg.Port == "80" {
 		accessURL = fmt.Sprintf("%s://%s", protocol, cfg.OverrideIP)
 	}
-	fmt.Println("  Access URL: ", accessURL)
+	clioutput.Println("  Access URL: ", accessURL)
 	if cfg.Domain != "" {
-		fmt.Println("  Domain URL: ", endpoints.FrontendURL)
+		clioutput.Println("  Domain URL: ", endpoints.FrontendURL)
 	}
 	if cfg.EnableWebxdc && configYAML.Webxdc.Enabled {
-		fmt.Println("  WebXDC:          enabled (experimental)")
-		fmt.Println("  WebXDC base:     ", cfg.WebxdcBaseDomain)
-		fmt.Println("  WebXDC DNS:      *."+cfg.WebxdcBaseDomain, "→ MUST point to this server / reverse proxy")
-		fmt.Println("  WebXDC TLS:      cert MUST cover *." + cfg.WebxdcBaseDomain)
+		clioutput.Println("  WebXDC:          enabled (experimental)")
+		clioutput.Println("  WebXDC base:     ", cfg.WebxdcBaseDomain)
+		clioutput.Println("  WebXDC DNS:      *."+cfg.WebxdcBaseDomain, "→ MUST point to this server / reverse proxy")
+		clioutput.Println("  WebXDC TLS:      cert MUST cover *." + cfg.WebxdcBaseDomain)
 	} else {
-		fmt.Println("  WebXDC:          disabled")
+		clioutput.Println("  WebXDC:          disabled")
 	}
-	fmt.Println("  LiveKit Host:", livekitPublicHost)
+	clioutput.Println("  LiveKit Host:", livekitPublicHost)
 	if !isExternalLK {
 		displayNodeIP := lkNodeIP
 		if displayNodeIP == "" {
 			displayNodeIP = cfg.OverrideIP
 		}
 		if displayNodeIP != cfg.OverrideIP {
-			fmt.Println("  LiveKit NodeIP:", displayNodeIP, "(different from server — set via --lk-ip)")
+			clioutput.Println("  LiveKit NodeIP:", displayNodeIP, "(different from server — set via --lk-ip)")
 		}
 		if cfg.LKUDPPortRangeStart != "" && cfg.LKUDPPortRangeEnd != "" {
-			fmt.Println("  LiveKit UDP range:", cfg.LKUDPPortRangeStart+"-"+cfg.LKUDPPortRangeEnd)
+			clioutput.Println("  LiveKit UDP range:", cfg.LKUDPPortRangeStart+"-"+cfg.LKUDPPortRangeEnd)
 		}
 	}
 	return nil
@@ -737,19 +738,19 @@ func LinuxUninstall() error {
 		return fmt.Errorf("only linux is supported")
 	}
 
-	fmt.Println("\n--- Bedrud Uninstallation ---")
-	fmt.Println("➜ Stopping and disabling services...")
+	clioutput.Println("\n--- Bedrud Uninstallation ---")
+	clioutput.Println("➜ Stopping and disabling services...")
 
 	svcs := []string{"bedrud", "livekit"}
 
 	stopAllInitSystems(svcs)
 	disableAllInitSystems(svcs)
 
-	fmt.Println("➜ Removing service files...")
+	clioutput.Println("➜ Removing service files...")
 	cleanupAllServiceFiles()
 
 	// Remove binaries
-	fmt.Println("➜ Removing binaries...")
+	clioutput.Println("➜ Removing binaries...")
 	var errs []error
 	if err := os.Remove(binaryLocalPath); err != nil && !os.IsNotExist(err) {
 		errs = append(errs, fmt.Errorf("failed to remove %s: %w", binaryLocalPath, err))
@@ -770,7 +771,7 @@ func LinuxUninstall() error {
 	}
 
 	// Remove config and data
-	fmt.Println("➜ Removing configurations and data...")
+	clioutput.Println("➜ Removing configurations and data...")
 	if err := os.RemoveAll(etcDir); err != nil {
 		errs = append(errs, fmt.Errorf("failed to remove %s: %w", etcDir, err))
 	}
@@ -788,9 +789,9 @@ func LinuxUninstall() error {
 	}
 
 	if _, err := exec.Command("getent", "passwd", "bedrud").Output(); err == nil {
-		fmt.Println("➜ Removing bedrud system user...")
+		clioutput.Println("➜ Removing bedrud system user...")
 		if out, err := exec.Command("userdel", "-r", "bedrud").CombinedOutput(); err != nil {
-			fmt.Printf("⚠ Warning: failed to remove bedrud user: %s %v\n", string(out), err)
+			clioutput.Printf("⚠ Warning: failed to remove bedrud user: %s %v\n", string(out), err)
 		}
 	}
 
@@ -798,6 +799,6 @@ func LinuxUninstall() error {
 		return errors.Join(errs...)
 	}
 
-	fmt.Println("✓ Uninstallation complete!")
+	clioutput.Println("✓ Uninstallation complete!")
 	return nil
 }

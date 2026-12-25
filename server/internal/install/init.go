@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"bedrud/internal/clioutput"
 )
 
 type serviceConfig struct {
@@ -222,19 +224,19 @@ func printContainerInstructions() {
 	if _, err := os.Stat(binaryPackagePath); err == nil {
 		bin = binaryPackagePath
 	}
-	fmt.Println("\n⚠ Container environment detected (no init system).")
-	fmt.Println("  Service files were skipped — systemd/service commands won't work here.")
-	fmt.Println()
-	fmt.Println("  To start Bedrud (API; starts embedded LiveKit unless LIVEKIT_MANAGED=true):")
-	fmt.Printf("    %s run --config %s\n", bin, etcConfigPath)
-	fmt.Println()
-	fmt.Println("  To run LiveKit separately (embedded binary):")
-	fmt.Printf("    %s --livekit --config %s\n", bin, etcLivekitPath)
-	fmt.Println()
-	fmt.Println("  To run in background:")
-	fmt.Printf("    nohup %s run --config %s \\\n", bin, etcConfigPath)
-	fmt.Printf("      > %s/bedrud.log 2>&1 &\n", varLogDir)
-	fmt.Println()
-	fmt.Println("  For proper service management, use the Docker image with --init")
-	fmt.Println("  or tini as PID 1.")
+	clioutput.Println("\n⚠ Container environment detected (no init system).")
+	clioutput.Println("  Service files were skipped — systemd/service commands won't work here.")
+	clioutput.Println()
+	clioutput.Println("  To start Bedrud (API; starts embedded LiveKit unless LIVEKIT_MANAGED=true):")
+	clioutput.Printf("    %s run --config %s\n", bin, etcConfigPath)
+	clioutput.Println()
+	clioutput.Println("  To run LiveKit separately (embedded binary):")
+	clioutput.Printf("    %s --livekit --config %s\n", bin, etcLivekitPath)
+	clioutput.Println()
+	clioutput.Println("  To run in background:")
+	clioutput.Printf("    nohup %s run --config %s \\\n", bin, etcConfigPath)
+	clioutput.Printf("      > %s/bedrud.log 2>&1 &\n", varLogDir)
+	clioutput.Println()
+	clioutput.Println("  For proper service management, use the Docker image with --init")
+	clioutput.Println("  or tini as PID 1.")
 }
